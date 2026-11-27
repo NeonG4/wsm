@@ -1,0 +1,13 @@
+// Watchdog for the Workstation Manager hub. Deploy with: npm run deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wsm-watchdog",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-13",
+  // Check every minute whether the hub has gone quiet.
+  "triggers": { "crons": ["* * * * *"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "wsm-watchdog", "database_id": "4a16bf73-1cdd-42d8-834f-002ab5db540d" }
+  ]
+  // Secret (not in this file): HEARTBEAT_SECRET, shared with the hub (`wsm watchdog`).
+}

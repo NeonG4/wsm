@@ -1,0 +1,74 @@
+# Release builds of the agent for every platform. Push a tag like v0.2.0 (or run it by hand)
+# and download the builds from the release (or the run's artifacts). They aren't signed here:
+# signing happens on the hub's computer, where the private key lives:
+#
+#   gh release download v0.2.0 --dir builds
+#   wsm updates publish --version 0.2.0 --key ~/wsm-update.key builds/wsm-*
+#
+# Then each workstation can install it from the phone (Agent updates must be switched on there).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc, flags: "" }
+          - { os: macos-latest, platform: macos-aarch64, target: aarch64-apple-darwin, flags: "" }
+          - { os: macos-latest, platform: macos-x86_64, target: x86_64-apple-darwin, flags: "" }
+          - { os: ubuntu-latest, platform: linux-x86_64, target: x86_64-unknown-linux-gnu, flags: "" }
+          # Headless (no tray icon): for an always-on hub such as a Raspberry Pi.
+          - { os: ubuntu-24.04-arm, platform: linux-aarch64, target: aarch64-unknown-linux-gnu, flags: "--no-default-features" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Linux libraries (tray icon)
+        if: runner.os == 'Linux' && matrix.flags == ''
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev libxdo-dev
+      - name: Linux libraries (input)
+        if: runner.os == 'Linux' && matrix.flags != ''
+        run: sudo apt-get update && sudo apt-get install -y libxdo-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --release -p wsm-agent --target ${{ matrix.target }} ${{ matrix.flags }}
+      - name: Name the build for its platform
+        shell: bash
+        run: |
+          mkdir dist
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp target/${{ matrix.target }}/release/wsm.exe dist/wsm-${{ matrix.platform }}.exe
+          else
+            cp target/${{ matrix.target }}/release/wsm dist/wsm-${{ matrix.platform }}
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wsm-${{ matrix.platform }}
+          path: dist/*
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --notes "Agent builds (unsigned). On the hub's computer: wsm updates publish --version ${GITHUB_REF_NAME#v} --key <your key> wsm-*"

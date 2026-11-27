@@ -1,0 +1,5 @@
+# Public key that agent updates must be signed with (base64), on the first line that isn't a
+# comment. Empty: this build can't install updates from the phone.
+#
+# Make a key pair on the hub's computer with `wsm updates keygen`, put the public key here,
+# rebuild the agents, and keep the private key safe (it signs updates: `wsm updates publish`).

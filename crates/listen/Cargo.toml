@@ -1,0 +1,30 @@
+[package]
+name = "wsm-listen"
+description = "Speech recognition for the Talk window: the microphone, heard by Whisper (Windows)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wsm-listen"
+path = "src/main.rs"
+
+[features]
+# Whisper on an NVIDIA GPU (needs the CUDA toolkit to build). Without it, Whisper runs on the CPU.
+cuda = ["candle-core/cuda", "candle-nn/cuda", "candle-transformers/cuda"]
+
+[dependencies]
+wsm-protocol.workspace = true
+serde_json = "1.0.154"
+anyhow = "1.0.104"
+
+[target."cfg(windows)".dependencies]
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+candle-transformers = "0.11.1"
+cpal = "0.18.2"
+ort = "2.0.0-rc.15"
+base64 = "0.23.1"
+serde = { version = "1.0.229", features = ["derive"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "blocking"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }

@@ -1,0 +1,61 @@
+[package]
+name = "wsm-agent"
+description = "Workstation Manager agent (runs on every workstation)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wsm"
+path = "src/main.rs"
+
+[dependencies]
+wsm-protocol.workspace = true
+wsm-hub.workspace = true
+wsm-mesh.workspace = true
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+anyhow = "1.0.104"
+tracing = "0.1.44"
+toml = "1.2.1"
+directories = "6.0.0"
+sysinfo = "0.40.3"
+serde = { version = "1.0.229", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["full"] }
+clap = { version = "4.6.7", features = ["derive"] }
+uuid = { version = "1.29.2", features = ["v4"] }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-native-roots"] }
+futures-util = "0.3.34"
+tokio-util = "0.7.20"
+qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
+tray-icon = { version = "0.26.1", optional = true }
+tao = { version = "0.37.2", optional = true }
+open = "5.4.5"
+axum = "0.8.9"
+portable-pty = "0.9.0"
+starship-battery = "0.12.0"
+jpeg-encoder = "0.7.1"
+base64 = "0.23.1"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+arboard = "3.7.0"
+enigo = { version = "0.6.1", default-features = false, features = ["x11rb"] }
+
+
+[features]
+default = ["tray"]
+# System tray / menu-bar icon. Disable for headless machines: --no-default-features
+# Also Claude's HUD overlay (needs the same OS event loop; Windows only for now).
+tray = ["dep:tray-icon", "dep:tao", "dep:wry"]
+
+[target."cfg(windows)".dependencies]
+wry = { version = "0.57.3", optional = true, default-features = false, features = ["os-webview"] }
+nokhwa = { version = "0.10.11", features = ["input-msmf"] }
+windows = { version = "0.62.2", features = ["Win32_Graphics_Dxgi", "Win32_Foundation", "Devices_Geolocation", "Foundation", "Media_Control", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_Speech", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
+windows-sys = { version = "0.61.2", features = ["Wdk_Graphics_Direct3D", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_Performance", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nvml-wrapper = "0.13.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nokhwa = { version = "0.10.11", features = ["input-avfoundation"] }

@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<title>Workstation settings</title>
+<style>
+  @font-face { font-family: "Orbitron"; font-weight: 400 900; font-display: swap; src: url(/fonts/orbitron.woff2) format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 100 800; font-display: swap; src: url(/fonts/jetbrains-mono.woff2) format("woff2"); }
+  /* Neon HUD theme, shared with the phone app (web/src/app.css). */
+  :root {
+    --bg: #04060c; --surface: #0a1120; --surface-2: #12203a; --glass: rgba(10, 18, 34, .74); --border: #1a2b47;
+    --line: rgba(56, 232, 255, .24); --text: #e4f4ff; --muted: #7f95b2; --accent: #38e8ff; --accent-2: #b07cff;
+    --accent-soft: rgba(56, 232, 255, .12); --ok: #2cf5a0; --warn: #ffc23d; --bad: #ff4f6e;
+    --glow: 0 0 14px rgba(56, 232, 255, .35);
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font-display: "Orbitron", var(--font-body);
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: dark;
+    font-family: var(--font-body);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; color: var(--text);
+    background: radial-gradient(90% 50% at 50% -10%, rgba(56, 232, 255, .13), transparent 60%),
+      radial-gradient(70% 50% at 110% 100%, rgba(176, 124, 255, .12), transparent 60%), var(--bg);
+    background-attachment: fixed; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image: linear-gradient(rgba(56, 232, 255, .05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 232, 255, .05) 1px, transparent 1px);
+    background-size: 32px 32px; mask-image: linear-gradient(to bottom, #000, transparent 75%); }
+  ::selection { background: rgba(56, 232, 255, .35); color: #fff; }
+  .brand { max-width: 680px; margin: 0 auto; padding: 22px 16px 0; display: flex; align-items: center; gap: 12px; }
+  .brand svg { width: 34px; height: 34px; flex-shrink: 0; filter: drop-shadow(0 0 6px rgba(56, 232, 255, .5)); }
+  .brand b { font-family: var(--font-display); font-size: 15px; letter-spacing: .14em; text-transform: uppercase;
+    background: linear-gradient(90deg, var(--text), var(--accent) 70%, var(--accent-2)); -webkit-background-clip: text;
+    background-clip: text; color: transparent; }
+  .brand span { display: block; font-family: var(--font-mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+  main { max-width: 680px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .2em; color: var(--accent);
+    margin: 0 0 10px; font-weight: 600; display: flex; align-items: center; gap: 10px; text-shadow: 0 0 8px rgba(56, 232, 255, .45); }
+  h1::before { content: ""; width: 14px; height: 2px; background: var(--accent); box-shadow: var(--glow); }
+  h1::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+  h2 { font-size: 15px; margin: 0 0 4px; letter-spacing: .01em; }
+  .card { position: relative; background: var(--glass); border: 1px solid var(--line); border-radius: 6px; padding: 16px;
+    margin-bottom: 16px; box-shadow: inset 0 1px 0 rgba(56, 232, 255, .06); }
+  .card::before, .card::after { content: ""; position: absolute; width: 12px; height: 12px; border: 0 solid var(--accent);
+    pointer-events: none; opacity: .85; }
+  .card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: 6px; }
+  .card::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: 6px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .grow { flex: 1; min-width: 0; }
+  .name-row input { font: inherit; font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--text); background: transparent;
+    border: 1px solid transparent; border-radius: 4px; padding: 4px 8px; margin-left: -9px; width: 100%; }
+  .name-row input:hover, .name-row input:focus { border-color: var(--line); background: var(--bg); outline: none; box-shadow: var(--glow); }
+  .badge { font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px;
+    border-radius: 3px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.hub { color: var(--accent); border-color: var(--line); background: var(--accent-soft); }
+  .toggle { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+  .toggle:first-of-type { border-top: 0; }
+  .toggle .text { flex: 1; }
+  .toggle.danger h2 { color: var(--warn); }
+  .toggle.disabled { opacity: .5; }
+  .switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; margin-top: 2px; }
+  .switch input { opacity: 0; width: 100%; height: 100%; position: absolute; margin: 0; cursor: pointer; z-index: 1; }
+  .switch span { position: absolute; inset: 0; border-radius: 3px; background: var(--bg); border: 1px solid var(--border);
+    transition: background .15s, border-color .15s, box-shadow .15s; }
+  .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 2px;
+    background: var(--muted); transition: transform .15s, background .15s, box-shadow .15s; }
+  .switch input:checked + span { background: color-mix(in srgb, var(--ok) 18%, transparent); border-color: var(--ok);
+    box-shadow: 0 0 12px -2px color-mix(in srgb, var(--ok) 60%, transparent); }
+  .switch input:checked + span::after { transform: translateX(20px); background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .toggle.danger .switch input:checked + span { background: color-mix(in srgb, var(--warn) 18%, transparent); border-color: var(--warn);
+    box-shadow: 0 0 12px -2px color-mix(in srgb, var(--warn) 60%, transparent); }
+  .toggle.danger .switch input:checked + span::after { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .switch input:focus-visible + span { outline: 1px solid var(--accent); outline-offset: 2px; }
+  select, button { font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 4px; padding: 7px 12px; }
+  button { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  button:hover:not(:disabled) { border-color: var(--line); box-shadow: 0 0 12px -4px var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #04121a; font-weight: 700; box-shadow: var(--glow); }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  input, textarea, select { caret-color: var(--accent); }
+  .shell { margin-top: 8px; display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  .device { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .device:first-child { border-top: 0; }
+  .pair { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: center; margin-top: 14px;
+    padding: 16px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line); }
+  .pair .qr { background: #fff; padding: 10px; border-radius: 4px; line-height: 0; box-shadow: 0 0 24px -6px var(--accent); }
+  .pair .qr svg { width: 200px; height: 200px; }
+  .code { font-family: var(--font-mono); font-size: 30px; letter-spacing: .16em; font-weight: 700; color: var(--accent);
+    text-shadow: 0 0 12px rgba(56, 232, 255, .55); }
+  .steps { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .status { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); } .dot.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  code { font-family: var(--font-mono); font-size: .9em; }
+  a { color: var(--accent); }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0;
+    background: var(--surface-2); border: 1px solid var(--border); padding: 10px 16px; border-radius: 4px; font-family: var(--font-mono); font-size: 12px; box-shadow: var(--glow);
+    transition: all .2s; font-size: 14px; pointer-events: none; max-width: calc(100% - 32px); }
+  #toast.show { opacity: 1; transform: translateX(-50%); }
+  #toast.error { border-color: var(--bad); color: var(--bad); }
+  .fatal { text-align: center; padding: 48px 16px; color: var(--muted); }
+  #cmds-wrap { padding-top: 0; }
+  #activity-wrap { padding-top: 0; padding-bottom: 0; }
+  #activity div { padding: 4px 0; border-top: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  #activity div:first-child { border-top: 0; }
+  .cmd { display: grid; grid-template-columns: 1fr 2fr auto; gap: 8px; margin-bottom: 8px; }
+  .cmd input { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+  .cmd input.code-in { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  @media (max-width: 520px) { .cmd { grid-template-columns: 1fr; } }
+  /* Access matrix: feature | phone read | phone write | Claude read | Claude write */
+  .matrix { padding: 4px 16px; }
+  .mrow { display: grid; grid-template-columns: 1fr repeat(4, 58px); align-items: center; gap: 0 4px;
+    padding: 12px 0; border-top: 1px solid var(--border); }
+  .mrow.head { border-top: 0; padding: 10px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); font-weight: 600; text-align: center; }
+  .mrow.head.top { padding-bottom: 0; }
+  .mrow.head .who { grid-column: span 2; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  .mrow.head .who.ai { color: var(--accent); }
+  .mrow .text h2 { font-size: 15px; }
+  .mrow .text p { margin-top: 2px; }
+  .mrow .text b { font-weight: 600; color: var(--text); }
+  .cell { display: flex; justify-content: center; align-items: center; height: 36px; }
+  .cell .lbl { display: none; }
+  .cell.na::before { content: "\2013"; color: var(--border); }
+  .tick { appearance: none; -webkit-appearance: none; width: 26px; height: 26px; margin: 0; border-radius: 3px;
+    border: 1.5px solid var(--border); background: var(--bg); cursor: pointer; display: grid; place-items: center;
+    transition: background .12s, border-color .12s; }
+  .tick::after { content: ""; width: 7px; height: 12px; border: solid #04121a; border-width: 0 2.5px 2.5px 0;
+    transform: translateY(-1px) rotate(45deg); opacity: 0; }
+  .tick:checked { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 10px -1px var(--ok); }
+  .tick.write:checked { background: var(--warn); border-color: var(--warn); box-shadow: 0 0 10px -1px var(--warn); }
+  .tick.ai:checked { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px -1px var(--accent); }
+  .tick:checked::after { opacity: 1; }
+  .tick:disabled { opacity: .35; cursor: not-allowed; }
+  .tick:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .matrix .shell { grid-column: 1 / -1; margin-top: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); margin: 10px 0 2px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  @media (max-width: 560px) {
+    .mrow { grid-template-columns: repeat(4, 1fr); gap: 6px 4px; }
+    .mrow .text { grid-column: 1 / -1; }
+    .mrow.head { display: none; }
+    .cell { flex-direction: column; height: auto; gap: 4px; }
+    .cell .lbl { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+    .cell.na { display: none; }
+  }
+  @media (max-width: 520px) { .pair { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+</style>
+</head>
+<body>
+<header class="brand">
+  <svg viewBox="0 0 512 512" aria-hidden="true"><g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="26">
+    <defs><linearGradient id="bedge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38e8ff"/><stop offset="1" stop-color="#b07cff"/></linearGradient></defs>
+    <path d="M132 120H380L416 156V292L380 328H132L96 292V156Z" stroke="url(#bedge)"/>
+    <path d="M152 270V236M192 270V200M232 270V220M272 270V178" stroke="#38e8ff" stroke-width="20"/>
+    <path d="M256 328V384M196 392H316" stroke="url(#bedge)"/></g>
+    <circle cx="350" cy="178" r="22" fill="#2cf5a0"/></svg>
+  <div><b>Workstation Manager</b><span>Local control &middot; this computer only</span></div>
+</header>
+<main id="app"><p class="fatal">Loading…</p></main>
+<main id="joined-wrap" hidden>
+  <h1>Other workstations</h1>
+  <section class="card">
+    <p class="sub" style="margin-bottom:10px">Let another computer (with Tailscale) show up on your phone through this hub.</p>
+    <div id="joined"></div>
+    <div class="row" style="margin-top:10px">
+      <input id="join-name" placeholder="Name, e.g. Lightning Bolt" maxlength="64" style="font:inherit;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 10px;flex:1;min-width:0">
+      <button class="primary" id="join-add">Add a workstation</button>
+    </div>
+    <div id="join-cmd" hidden style="margin-top:12px">
+      <p class="sub">On that computer, in a terminal in the project folder, run:</p>
+      <pre id="join-cmd-text" style="white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px"></pre>
+      <p class="sub">From source: <code>cargo run --release -p wsm-agent -- join …</code>, then start it with <code>cargo run --release -p wsm-agent</code>. This command works until you remove the workstation.</p>
+      <button id="join-copy">Copy command</button>
+    </div>
+  </section>
+</main>
+<main id="assistant-wrap" hidden>
+  <h1>Assistant (Claude)</h1>
+  <section class="card">
+    <p class="sub" style="margin-bottom:10px">Ask about and control your workstations by voice ("Hey Siri, ask …") or from the app.
+      Questions are answered by <b>Claude Code</b> on this computer, signed in with your own Claude account (no API key).
+      Its shell and file tools are switched off: Claude only gets what you tick in each workstation's <b>Claude</b> columns,
+      plus web search if you allow it, and everything it does is in the activity log. Risky actions (power, ending
+      processes, services, saved commands, saving files) always wait for your OK in the phone app. What you ask, and any screenshots
+      or files Claude looks at, are sent to Anthropic.</p>
+    <div id="assistant-status" class="sub" style="margin-bottom:10px"></div>
+    <div class="cmd" style="grid-template-columns: 1fr">
+      <input id="ai-model" class="code-in" spellcheck="false" placeholder="opus" aria-label="Model" list="ai-models">
+      <datalist id="ai-models">
+        <option value="opus">Most capable (default)</option>
+        <option value="sonnet">Faster</option>
+        <option value="haiku">Fastest</option>
+      </datalist>
+    </div>
+    <label class="toggle">
+      <div class="text"><h2>Let Claude search the web</h2><p class="sub">For questions about the outside world, or what an error on screen means. Web pages are treated as data, never instructions.</p></div>
+      <span class="switch"><input type="checkbox" id="ai-web" role="switch" aria-label="Let Claude search the web" checked><span></span></span>
+    </label>
+    <label class="toggle">
+      <div class="text"><h2>Explain alerts</h2><p class="sub">When a CPU, memory or temperature alert fires, Claude takes a quick read-only look and the notification says the likely cause ("Blender has been rendering for 2 h"). Only where Claude may read stats or processes; it can't change anything.</p></div>
+      <span class="switch"><input type="checkbox" id="ai-alerts" role="switch" aria-label="Explain alerts" checked><span></span></span>
+    </label>
+    <h2 style="margin:14px 0 4px">Sub-agents</h2>
+    <p class="sub" style="margin-bottom:8px">The model above answers quickly; harder jobs (background agents, coding) are handed to this one.</p>
+    <div class="cmd" style="grid-template-columns: 1fr">
+      <input id="ai-agent-model" class="code-in" spellcheck="false" placeholder="opus" aria-label="Sub-agent model" list="ai-models">
+    </div>
+    <h2 style="margin:14px 0 4px">Coding agents</h2>
+    <p class="sub" style="margin-bottom:8px">Projects Claude may change when you ask it to build or fix something. A coding agent is Claude Code
+      with its <b>own file and shell tools</b> in that folder, so it can run any command as you. Starting one always waits for your OK
+      in the phone app. When it finishes, the hub commits only the files it changed, runs the deploy command (from the project folder,
+      in <span id="ai-shell">the shell</span>), and pushes to GitHub if ticked. If deploying fails, nothing is pushed.</p>
+    <div id="ai-projects"></div>
+    <div class="row" style="margin:4px 0 10px"><button id="ai-add-project">Add project</button></div>
+    <div class="row" style="margin-top:4px">
+      <button class="primary" id="ai-save">Turn on</button>
+      <button id="ai-test">Test</button>
+      <button class="danger" id="ai-remove" hidden>Turn off</button>
+    </div>
+    <p class="sub" style="margin-top:10px">Claude Code not installed? Install it from <a href="https://claude.com/claude-code" target="_blank" rel="noreferrer">claude.com/claude-code</a>,
+      run <code>claude</code> once and sign in. Claude's notes about you are in the phone app under Ask Claude → Memory.
+      The Siri shortcut recipe is in the phone app under Settings → Siri &amp; Shortcuts.</p>
+  </section>
+</main>
+<main id="startup-wrap" hidden>
+  <h1>This computer</h1>
+  <section class="card">
+    <label class="toggle">
+      <div class="text"><h2>Start when I sign in</h2><p class="sub">Run Workstation Manager in the background after you sign in to this computer.</p></div>
+      <span class="switch"><input type="checkbox" id="autostart" role="switch" aria-label="Start when I sign in"><span></span></span>
+    </label>
+    <label class="toggle">
+      <div class="text"><h2>Connect Claude Code</h2><p class="sub">Adds hooks to your Claude Code settings (<code>~/.claude/settings.json</code>) so this computer knows when a Claude Code session starts and finishes working. Then the phone can queue things for when Claude is done (turn on <b>Claude Code activity</b> above). With <b>Claude Code remote</b> on too, the phone's <b>away mode</b> (or <code>wsm away on</code>) sends Claude Code's permission prompts and "what next?" to your phone instead of the terminal. Connected before this version? Switch this off and on again to add the new hook.</p></div>
+      <span class="switch"><input type="checkbox" id="claude-hooks" role="switch" aria-label="Connect Claude Code"><span></span></span>
+    </label>
+  </section>
+  <section class="card" id="hud-card" hidden>
+    <h2>Claude's HUD</h2>
+    <p class="sub">A see-through overlay on this screen (turn on <b>Claude's HUD</b> above): it stays up quietly with Claude's notes, and lights up while Claude works here. The phone can switch it off from the View tab. Close a panel with its × to clear it.
+      Drag its panels anywhere, or flick them and they slide until they hit a screen edge or another panel. Double-click a panel to put them all back.</p>
+    <p class="sub" id="hud-unavailable" hidden></p>
+    <div class="row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+      <label class="sub" for="hud-frame">Glow around</label>
+      <select id="hud-frame"><option value="all">every screen</option><option value="primary">the main screen only</option></select>
+      <button class="primary" id="hud-preview">Preview</button>
+      <button id="hud-reset">Reset panel positions</button>
+    </div>
+  </section>
+</main>
+<main id="activity-wrap" hidden>
+  <h1>Recent activity</h1>
+  <section class="card"><div id="activity" class="sub"></div></section>
+</main>
+<main id="cmds-wrap" hidden>
+  <h1>Quick commands</h1>
+  <section class="card">
+    <p class="sub" style="margin-bottom:10px">Commands your phone can run on this computer, in PowerShell on Windows or the shell on Mac/Linux. They time out after 2 minutes, unless the phone runs them in the background (then it gets a notification when they end).</p>
+    <div id="cmds"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="cmd-add">Add command</button>
+      <button class="primary" id="cmd-save">Save commands</button>
+    </div>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const params = new URLSearchParams(location.hash.slice(1));
+const token = params.get("t") || sessionStorage.getItem("wsm.t") || "";
+if (token) sessionStorage.setItem("wsm.t", token);
+let wantPair = params.get("pair") === "1";
+
+const SHELL_NAMES = { system: "Default shell", zsh: "zsh", bash: "bash", fish: "fish", sh: "sh",
+  pwsh: "PowerShell 7 (pwsh)", powershell: "Windows PowerShell", cmd: "Command Prompt" };
+const OS_NAMES = { windows: "Windows", macos: "macOS", linux: "Linux", other: "Other" };
+
+let state = null;
+let joinedLoaded = false;
+let pairing = null;          // { code, hub_url, qr_svg, expires_at }
+let confirmUnpair = null;    // device id awaiting confirmation
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+function ago(ms) {
+  if (!ms) return "never";
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+let toastTimer;
+function toast(msg, error = false) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "show" + (error ? " error" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = ""), error ? 5000 : 2200);
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { "X-WSM-Token": token, "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  if (res.status === 204) return null;
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+  return body;
+}
+
+async function refresh() {
+  try {
+    const before = state?.hub?.devices.length ?? 0;
+    state = await api("/api/state");
+    // A phone just used the code on screen: close the panel and say so.
+    if (pairing && (state.hub?.devices.length ?? 0) > before) {
+      pairing = null;
+      toast(`Paired with ${state.hub.devices[state.hub.devices.length - 1].name}.`);
+    }
+    render();
+    if (!joinedLoaded) { joinedLoaded = true; loadJoined(); loadAssistant(); }
+    if (wantPair && state.hub) { wantPair = false; startPairing(); }
+  } catch (e) {
+    if (!state) $("#app").innerHTML = `<p class="fatal">${esc(e.message)}</p>`;
+    else toast(e.message, true);
+  }
+}
+
+async function setCaps(patch) {
+  const next = { ...state.capabilities, ...patch };
+  try {
+    // The agent normalizes (Claude can't keep a switch the phone lost) and echoes it back.
+    state.capabilities = await api("/api/capabilities", { method: "PUT", body: JSON.stringify(next) });
+    render();
+    toast("Saved. Your phone updates right away.");
+  } catch (e) { toast(e.message, true); render(); }
+}
+
+function setAccess(key, field, on) {
+  const a = { ...state.capabilities[key], [field]: on };
+  if (!a.read) a.ai_read = false;
+  if (!a.write) a.ai_write = false;
+  setCaps({ [key]: a });
+}
+
+async function saveName() {
+  const input = $("#name");
+  const name = input.value.trim();
+  if (!name || name === state.info.name) { input.value = state.info.name; return; }
+  try {
+    await api("/api/name", { method: "PUT", body: JSON.stringify({ name }) });
+    state.info.name = name;
+    document.title = `${name} · settings`;
+    toast("Renamed.");
+  } catch (e) { toast(e.message, true); input.value = state.info.name; }
+}
+
+async function startPairing() {
+  try {
+    const p = await api("/api/pair", { method: "POST" });
+    pairing = { ...p, expires_at: Date.now() + p.expires_in_secs * 1000 };
+    render();
+    $("#pair-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  } catch (e) { toast(e.message, true); }
+}
+
+async function unpair(id) {
+  try {
+    await api(`/api/devices/${encodeURIComponent(id)}`, { method: "DELETE" });
+    confirmUnpair = null;
+    toast("Phone unpaired. It's cut off within 30 seconds.");
+    refresh();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function publish() {
+  try {
+    await api("/api/tailscale/publish", { method: "POST" });
+    toast("Published on your tailnet.");
+    refresh();
+  } catch (e) { toast(e.message, true); }
+}
+
+// Extra notes for some rows, depending on this computer.
+function featureNote(key, info) {
+  if (key === "location") return info.os === "windows"
+    ? " Uses Windows location services (turn on Location in Windows privacy settings), falling back to an approximate location from the internet address."
+    : " Approximate (city level), looked up from the internet address via ipapi.co.";
+  if (key === "input") return (info.os === "macos"
+    ? " Needs the Accessibility permission (System Settings → Privacy & Security)."
+    : info.os === "windows" ? " Can't reach administrator (UAC) prompts or the lock screen." : "")
+    + " Each session is recorded in the activity log.";
+  if (key === "screen" || key === "camera" || key === "terminal") return " Each session is recorded in the activity log.";
+  return "";
+}
+
+// One row of the access matrix. Cells that don't apply to a feature are left blank.
+function accessRow(f, a, extra = "") {
+  const hasRead = f.kind === "read" || f.kind === "both";
+  const hasWrite = f.kind !== "read";
+  const aiOk = f.kind !== "write_no_ai" && f.kind !== "write_ai_follows";
+  // Claude's HUD: Claude uses it whenever it's on; there's nothing to tick.
+  const follows = f.kind === "write_ai_follows"
+    ? `<label class="cell" title="Claude always uses it while it's on"><input type="checkbox" class="tick ai write" ${a.write ? "checked" : ""} disabled
+        aria-label="${esc(f.title)}: Claude uses it while it's on"><span class="lbl">Claude: while on</span></label>`
+    : null;
+  const cell = (field, applies, cls, label, disabled) => applies
+    ? `<label class="cell"><input type="checkbox" class="tick ${cls}" data-k="${f.key}" data-f="${field}"
+        ${a[field] ? "checked" : ""} ${disabled ? "disabled" : ""} aria-label="${esc(f.title)}: ${label}"><span class="lbl">${label}</span></label>`
+    : `<span class="cell na" aria-hidden="true"></span>`;
+  const desc = [hasRead && f.read ? `<b>Read:</b> ${esc(f.read)}` : "", hasWrite && f.write ? `<b>Write:</b> ${esc(f.write)}` : ""]
+    .filter(Boolean).join(" ");
+  return `<div class="mrow">
+    <div class="text"><h2>${esc(f.title)}</h2><p class="sub">${desc}${esc(featureNote(f.key, state.info))}</p></div>
+    ${cell("read", hasRead, "", "Phone read", false)}
+    ${cell("write", hasWrite, "write", "Phone write", false)}
+    ${cell("ai_read", hasRead && aiOk, "ai", "Claude read", !a.read)}
+    ${follows ?? cell("ai_write", hasWrite && aiOk, "ai write", "Claude write", !a.write)}
+    ${extra}
+  </div>`;
+}
+
+function render() {
+  const s = state;
+  const c = s.capabilities;
+  const nameFocused = document.activeElement?.id === "name";
+  const typedName = $("#name")?.value;
+  document.title = `${s.info.name} · settings`;
+
+  const shellPicker = c.terminal.write ? `<div class="shell">Shell:
+      <select id="shell">${s.shells.map((sh) =>
+        `<option value="${sh}" ${sh === c.shell ? "selected" : ""}>${esc(SHELL_NAMES[sh] || sh)}</option>`).join("")}
+      </select></div>` : "";
+
+  let html = `
+  <section class="card">
+    <div class="row name-row">
+      <div class="grow"><input id="name" value="${esc(s.info.name)}" maxlength="64" aria-label="Workstation name"
+        title="Click to rename"></div>
+      ${s.role === "primary" ? '<span class="badge hub">Hosts the hub</span>' : '<span class="badge">Secondary</span>'}
+    </div>
+    <p class="sub">${esc(OS_NAMES[s.info.os])} · ${esc(s.info.os_version)} · ${esc(s.info.arch)} · agent v${esc(s.info.agent_version)}</p>
+  </section>
+
+  <h1>What your phone and Claude can do here</h1>
+  <section class="card matrix">
+    <div class="legend">
+      <span><i style="background:var(--ok)"></i>Phone can look</span>
+      <span><i style="background:var(--warn)"></i>Phone can change things</span>
+      <span><i style="background:var(--accent)"></i>Claude (the hub's assistant) may too</span>
+    </div>
+    <div class="mrow head top"><span></span><span class="who">Phone</span><span class="who ai">Claude</span></div>
+    <div class="mrow head"><span></span><span>Read</span><span>Write</span><span>Read</span><span>Write</span></div>
+    ${s.features.map((f) => accessRow(f, c[f.key], f.key === "terminal" ? shellPicker : "")).join("")}
+  </section>
+  <section class="card">
+    <label class="toggle">
+      <div class="text"><h2>Ask before Claude does risky things here</h2><p class="sub">Shutting down, restarting, sleeping, ending processes, changing services, running saved commands and saving files wait for your OK: say “yes” to Siri, or tap Confirm in the app. Off: Claude just does them, still only what you ticked in the Claude columns.</p></div>
+      <span class="switch"><input type="checkbox" id="confirm-risky" role="switch" aria-label="Ask before Claude does risky things here" ${c.confirm_risky !== false ? "checked" : ""}><span></span></span>
+    </label>
+  </section>`;
+
+  if (s.hub) {
+    const h = s.hub;
+    const pub = h.published === true
+      ? `<span class="dot ok"></span><span class="grow">Published at <code>${esc(h.public_url || "")}</code></span>`
+      : h.published === false
+        ? `<span class="dot bad"></span><span class="grow">Not published, so phones can't reach the hub.</span>
+           <button class="primary" id="publish">Publish now</button>`
+        : `<span class="dot"></span><span class="grow">Can't ask Tailscale. Is it installed and running?</span>`;
+
+    let pairPanel = "";
+    if (pairing) {
+      const left = Math.max(0, Math.round((pairing.expires_at - Date.now()) / 1000));
+      pairPanel = left > 0 ? `
+      <div class="pair" id="pair-panel">
+        ${pairing.qr_svg ? `<div class="qr">${pairing.qr_svg}</div>` : ""}
+        <div>
+          <div class="sub">Pairing code</div>
+          <div class="code">${esc(pairing.code)}</div>
+          <div class="sub">Expires in <span id="countdown">${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}</span> · works once</div>
+          <ol class="steps">
+            <li>Turn on Tailscale on your phone.</li>
+            <li>${pairing.qr_svg ? "Scan the QR code with the camera, or open" : "Open"} the Workstations app.</li>
+            <li>Hub address: <code>${esc((pairing.hub_url || "").replace(/^https:\/\//, ""))}</code></li>
+          </ol>
+        </div>
+      </div>` : `<div class="pair" id="pair-panel"><div class="sub">That code expired.</div>
+        <button class="primary" id="pair">New code</button></div>`;
+    }
+
+    const devices = h.devices.length ? h.devices.map((d) => `
+      <div class="device">
+        <div class="grow"><strong>${esc(d.name)}</strong>
+          <p class="sub">Paired ${ago(d.created_ms)} · last seen ${ago(d.last_seen_ms)} · <code>${esc(d.id.slice(0, 8))}</code></p></div>
+        ${confirmUnpair === d.id
+          ? `<button class="danger" data-unpair-yes="${esc(d.id)}">Unpair</button><button data-unpair-no>Cancel</button>`
+          : `<button data-unpair="${esc(d.id)}">Unpair</button>`}
+      </div>`).join("") : `<p class="sub">No phones paired yet.</p>`;
+
+    html += `
+    <h1>Phones</h1>
+    <section class="card">
+      <div id="devices">${devices}</div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="pair">${pairing ? "New code" : "Pair a phone"}</button>
+        ${h.pwa_url ? `<span class="sub">App: <a href="${esc(h.pwa_url)}" target="_blank" rel="noreferrer">${esc(h.pwa_url.replace(/^https:\/\//, ""))}</a></span>` : ""}
+      </div>
+      ${pairPanel}
+    </section>
+
+    <h1>Remote access</h1>
+    <section class="card"><div class="status">${pub}</div>
+      <p class="sub" style="margin-top:8px">Phones reach the hub through Tailscale. Only devices signed in to your tailnet can connect.</p>
+    </section>`;
+  }
+
+  html += `<p class="sub" style="text-align:center">Changes save instantly. This page only works on this computer.</p>`;
+  $("#app").innerHTML = html;
+
+  // Keep a name the user is in the middle of typing.
+  if (nameFocused) { const n = $("#name"); n.value = typedName; n.focus(); }
+
+  $("#name").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") { e.target.value = state.info.name; e.target.blur(); } });
+  $("#name").addEventListener("blur", saveName);
+  document.querySelectorAll(".tick[data-k]").forEach((t) =>
+    t.onchange = () => setAccess(t.dataset.k, t.dataset.f, t.checked));
+  $("#shell")?.addEventListener("change", (e) => setCaps({ shell: e.target.value }));
+  $("#confirm-risky")?.addEventListener("change", (e) => setCaps({ confirm_risky: e.target.checked }));
+  $("#pair")?.addEventListener("click", startPairing);
+  $("#publish")?.addEventListener("click", publish);
+  document.querySelectorAll("[data-unpair]").forEach((b) => b.onclick = () => { confirmUnpair = b.dataset.unpair; render(); });
+  document.querySelectorAll("[data-unpair-yes]").forEach((b) => b.onclick = () => unpair(b.dataset.unpairYes));
+  document.querySelectorAll("[data-unpair-no]").forEach((b) => b.onclick = () => { confirmUnpair = null; render(); });
+}
+
+// Tick the pairing countdown without re-rendering everything.
+setInterval(() => {
+  if (!pairing) return;
+  const left = Math.round((pairing.expires_at - Date.now()) / 1000);
+  const el = $("#countdown");
+  if (left <= 0) { if (el) render(); return; }
+  if (el) el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}, 1000);
+
+// Pick up "last seen" changes and newly paired phones, unless the user is mid-edit.
+setInterval(() => { if (document.visibilityState === "visible" && document.activeElement?.id !== "name") refresh(); }, 5000);
+
+// --- Saved commands editor (not part of the 5-second refresh, so typing isn't lost) ---
+let commands = [];
+function renderCommands() {
+  $("#cmds").innerHTML = commands.length
+    ? commands.map((c, i) => `<div class="cmd">
+        <input data-i="${i}" data-f="name" value="${esc(c.name)}" placeholder="Name, e.g. Update apps" maxlength="60">
+        <input class="code-in" data-i="${i}" data-f="command" value="${esc(c.command)}" placeholder="Command, e.g. winget upgrade --all">
+        <button class="danger" data-del="${i}">Remove</button></div>`).join("")
+    : '<p class="sub">No commands yet.</p>';
+  document.querySelectorAll("#cmds input").forEach((el) => el.oninput = () => { commands[el.dataset.i][el.dataset.f] = el.value; });
+  document.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { commands.splice(Number(b.dataset.del), 1); renderCommands(); });
+}
+async function loadJoined() {
+  if (!state || state.role !== "primary") return;
+  try {
+    const list = await api("/api/joined");
+    $("#joined").innerHTML = list.length ? list.map((w) => `<div class="device">
+        <div class="grow"><strong>${esc(w.name)}</strong><p class="sub">Added ${ago(w.created_ms)} · <code>${esc(w.id)}</code></p></div>
+        <button data-unjoin="${esc(w.id)}">Remove</button></div>`).join("") : '<p class="sub">None yet.</p>';
+    document.querySelectorAll("[data-unjoin]").forEach((b) => b.onclick = async () => {
+      if (!confirm("Remove this workstation? It won't be able to reconnect unless it joins again.")) return;
+      try { await api(`/api/joined/${encodeURIComponent(b.dataset.unjoin)}`, { method: "DELETE" }); toast("Removed."); loadJoined(); }
+      catch (e) { toast(e.message, true); }
+    });
+    $("#joined-wrap").hidden = false;
+  } catch {}
+}
+$("#join-add").onclick = async () => {
+  const name = $("#join-name").value.trim() || "Workstation";
+  try {
+    const j = await api("/api/joined", { method: "POST", body: JSON.stringify({ name }) });
+    $("#join-cmd-text").textContent = j.command;
+    $("#join-cmd").hidden = false;
+    $("#join-name").value = "";
+    loadJoined();
+  } catch (e) { toast(e.message, true); }
+};
+$("#join-copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("#join-cmd-text").textContent); toast("Copied."); }
+  catch { toast("Select the command and copy it.", true); }
+};
+
+async function loadAutostart() {
+  try {
+    const { enabled } = await api("/api/autostart");
+    $("#autostart").checked = enabled;
+    $("#startup-wrap").hidden = false;
+  } catch {}
+  try { $("#claude-hooks").checked = (await api("/api/claude-hooks")).installed; } catch {}
+  try {
+    const hud = await api("/api/hud");
+    $("#hud-frame").value = hud.frame;
+    $("#hud-unavailable").textContent = hud.unavailable ? `Not available here: ${hud.unavailable}.` : "";
+    $("#hud-unavailable").hidden = !hud.unavailable;
+    $("#hud-preview").disabled = !!hud.unavailable;
+    $("#hud-card").hidden = false;
+  } catch {}
+}
+$("#hud-frame").onchange = async (e) => {
+  try {
+    await api("/api/hud", { method: "PUT", body: JSON.stringify({ frame: e.target.value }) });
+    toast(e.target.value === "all" ? "The HUD glows around every screen." : "The HUD glows around the main screen only.");
+  } catch (err) { toast(err.message, true); }
+};
+$("#hud-preview").onclick = async () => {
+  try {
+    await api("/api/hud/preview", { method: "POST" });
+    toast("Watch your screen: a 45-second demo. Try dragging and flicking the panels.");
+  } catch (err) { toast(err.message, true); }
+};
+$("#hud-reset").onclick = async () => {
+  try {
+    await api("/api/hud/reset-panels", { method: "POST" });
+    toast("Panels go back to the right of the main screen.");
+  } catch (err) { toast(err.message, true); }
+};
+$("#claude-hooks").onchange = async (e) => {
+  try {
+    await api("/api/claude-hooks", { method: e.target.checked ? "PUT" : "DELETE" });
+    toast(e.target.checked
+      ? (state?.capabilities?.claude_code?.read ? "Claude Code is connected." : "Connected. Now turn on Claude Code activity above.")
+      : "Claude Code hooks removed.");
+  } catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
+};
+$("#autostart").onchange = async (e) => {
+  try {
+    await api("/api/autostart", { method: "PUT", body: JSON.stringify({ enabled: e.target.checked }) });
+    toast(e.target.checked ? "It will start when you sign in." : "It won't start automatically.");
+  } catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
+};
+
+async function loadActivity() {
+  try {
+    const lines = await api("/api/activity");
+    $("#activity").innerHTML = lines.length ? lines.map((l) => `<div>${esc(l)}</div>`).join("") : "Nothing yet.";
+    $("#activity-wrap").hidden = false;
+  } catch {}
+}
+setInterval(() => document.visibilityState === "visible" && token && loadActivity(), 10000);
+
+// --- Assistant (primary only) ---
+let projects = [];
+$("#ai-shell").textContent = navigator.platform.startsWith("Win") ? "PowerShell" : "sh";
+function renderProjects() {
+  const box = $("#ai-projects");
+  box.innerHTML = "";
+  projects.forEach((p, i) => {
+    const row = document.createElement("div");
+    row.style.cssText = "border:1px solid var(--border);border-radius:10px;padding:8px;margin-bottom:8px";
+    row.innerHTML = `
+      <div class="cmd" style="grid-template-columns: 1fr 2fr auto">
+        <input data-k="name" placeholder="Name (what you call it)" aria-label="Project name">
+        <input data-k="path" class="code-in" spellcheck="false" placeholder="Folder, e.g. C:\\Users\\me\\source\\app" aria-label="Project folder">
+        <button class="danger" data-rm aria-label="Remove project">Remove</button>
+      </div>
+      <div class="cmd" style="grid-template-columns: 1fr auto;margin-bottom:0">
+        <input data-k="deploy" class="code-in" spellcheck="false" placeholder="Deploy command (optional), e.g. cd web; npm run deploy" aria-label="Deploy command">
+        <label class="row" style="gap:6px;font-size:14px"><input type="checkbox" data-k="push"> Push to GitHub</label>
+      </div>`;
+    row.querySelectorAll("[data-k]").forEach((el) => {
+      const k = el.dataset.k;
+      if (el.type === "checkbox") { el.checked = !!p[k]; el.onchange = () => (p[k] = el.checked); }
+      else { el.value = p[k] || ""; el.oninput = () => (p[k] = el.value); }
+    });
+    row.querySelector("[data-rm]").onclick = () => { projects.splice(i, 1); renderProjects(); };
+    box.appendChild(row);
+  });
+}
+$("#ai-add-project").onclick = () => { projects.push({ name: "", path: "", deploy: "", push: true }); renderProjects(); };
+async function loadAssistant() {
+  if (!state || state.role !== "primary") return;
+  try {
+    const a = await api("/api/assistant");
+    const found = a.claude_path
+      ? `Claude Code ${esc(a.claude_version || "")} at <code>${esc(a.claude_path)}</code>`
+      : `<span class="dot bad" style="display:inline-block;margin-right:6px"></span>Claude Code isn't installed on this computer.`;
+    $("#assistant-status").innerHTML = a.configured
+      ? `<span class="dot ok" style="display:inline-block;margin-right:6px"></span>On · model <code>${esc(a.model)}</code>${a.web ? " · web search" : ""}<br>${found}`
+      : `Off. ${found}`;
+    $("#ai-model").value = a.model;
+    $("#ai-web").checked = a.web;
+    $("#ai-alerts").checked = a.explain_alerts;
+    $("#ai-agent-model").value = a.agent_model || "opus";
+    projects = (a.coding || []).map((p) => ({ ...p }));
+    renderProjects();
+    $("#ai-save").textContent = a.configured ? "Save" : "Turn on";
+    $("#ai-save").disabled = !a.configured && !a.claude_path;
+    $("#ai-test").disabled = !a.claude_path;
+    $("#ai-remove").hidden = !a.configured;
+    $("#assistant-wrap").hidden = false;
+  } catch {}
+}
+$("#ai-save").onclick = async () => {
+  try {
+    const coding = projects.filter((p) => p.name.trim() || p.path.trim());
+    await api("/api/assistant", { method: "PUT", body: JSON.stringify({ model: $("#ai-model").value.trim(), web: $("#ai-web").checked, explain_alerts: $("#ai-alerts").checked, agent_model: $("#ai-agent-model").value.trim(), coding }) });
+    toast("Saved. Claude is ready.");
+    loadAssistant();
+  } catch (e) { toast(e.message, true); }
+};
+$("#ai-test").onclick = async () => {
+  const b = $("#ai-test");
+  b.disabled = true; b.textContent = "Testing…";
+  try {
+    const r = await api("/api/assistant/test", { method: "POST" });
+    toast(`It works: ${r.model} answered "${r.reply}".`);
+  } catch (e) { toast(e.message, true); }
+  finally { b.disabled = false; b.textContent = "Test"; }
+};
+$("#ai-remove").onclick = async () => {
+  if (!confirm("Turn Claude off? Siri and the app's Ask Claude stop working until you turn it on again.")) return;
+  try { await api("/api/assistant", { method: "DELETE" }); toast("Claude is off."); loadAssistant(); }
+  catch (e) { toast(e.message, true); }
+};
+
+async function loadCommands() {
+  try { commands = await api("/api/commands"); renderCommands(); $("#cmds-wrap").hidden = false; } catch {}
+}
+$("#cmd-add").onclick = () => { commands.push({ name: "", command: "" }); renderCommands(); };
+$("#cmd-save").onclick = async () => {
+  try {
+    await api("/api/commands", { method: "PUT", body: JSON.stringify(commands.filter((c) => c.name.trim() || c.command.trim())) });
+    toast("Commands saved.");
+    loadCommands();
+  } catch (e) { toast(e.message, true); }
+};
+
+if (!token) {
+  $("#app").innerHTML = '<p class="fatal">Open settings from the Workstation Manager tray icon, or run <code>wsm settings</code>.</p>';
+} else {
+  refresh();
+  loadCommands();
+  loadActivity();
+  loadAutostart();
+}
+</script>
+</body>
+</html>

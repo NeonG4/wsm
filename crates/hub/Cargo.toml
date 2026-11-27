@@ -1,0 +1,37 @@
+[package]
+name = "wsm-hub"
+description = "Workstation Manager hub (runs on the primary workstation)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wsm-hub"
+path = "src/main.rs"
+
+[dependencies]
+aes-gcm = "0.11.1"
+anyhow = "1.0.104"
+axum = { version = "0.8.9", features = ["macros", "ws"] }
+base64 = "0.23.1"
+ciborium = "0.2.2"
+futures-util = "0.3.34"
+getrandom = "0.4.3"
+hkdf = "0.13.0"
+jiff = "0.2.44"
+p256 = { version = "0.14.0", features = ["ecdh", "ecdsa", "pkcs8"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2", "json"] }
+rusqlite = { version = "0.42.0", features = ["bundled"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tokio = { version = "1.54.1", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+wsm-protocol.workspace = true
+wsm-mesh.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }

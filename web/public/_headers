@@ -1,0 +1,14 @@
+# Always revalidate the service worker and manifest so app updates reach phones promptly.
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+
+# Lock the app down: only its own code runs, it only talks to hubs on the tailnet and the
+# watchdog, and it can't be framed (clickjacking) or leak URLs (which carry pairing codes).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://*.ts.net wss://*.ts.net https://*.workers.dev; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()

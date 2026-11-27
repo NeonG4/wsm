@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Talk to Claude</title>
+<style>
+@font-face { font-family: 'JetBrains Mono'; font-weight: 100 800; src: url(data:font/woff2;base64,{{MONO}}) format('woff2'); }
+:root {
+  --text: #e9f6ff; --muted: #9fb3cc; --accent: #38e8ff; --accent-2: #b07cff; --ok: #2cf5a0; --warn: #ffc23d; --bad: #ff5c7a;
+  --glass: rgba(6, 10, 20, .72); --edge: rgba(120, 180, 255, .22);
+  color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+/* No panel: the window is transparent and only the orb and its captions show. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; cursor: default; color: var(--text); }
+body { display: flex; flex-direction: column; align-items: center; }
+
+#stage { position: relative; width: 300px; height: 300px; flex-shrink: 0; cursor: pointer; }
+#orb { width: 300px; height: 300px; display: block; }
+#stage:focus-visible { outline: none; }
+#stage:focus-visible #orb { filter: drop-shadow(0 0 2px rgba(255,255,255,.6)); }
+
+/* Captions sit on a soft glass pill so they read on any wallpaper. */
+.pill { background: var(--glass); border: 1px solid var(--edge); border-radius: 14px; backdrop-filter: blur(14px);
+  box-shadow: 0 6px 24px -10px rgba(0,0,0,.8); }
+#caption { max-width: 290px; margin-top: -6px; padding: 7px 13px; font-size: 13px; line-height: 1.4; text-align: center;
+  color: var(--muted); transition: opacity .35s, transform .35s; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#caption.words { color: var(--text); }
+#caption.bad { color: var(--bad); }
+#caption.gone { opacity: 0; transform: translateY(-4px); pointer-events: none; }
+#caption button { display: block; margin: 6px auto 0; }
+
+/* Waiting for an OK: the one thing that's always spelled out. */
+#ask { width: 290px; margin-top: 8px; padding: 10px 12px; border-color: rgba(255, 194, 61, .5); }
+#ask[hidden] { display: none; }
+#ask .label { color: var(--warn); }
+#ask p { margin: 4px 0 8px; font-size: 13px; line-height: 1.4; }
+#ask .row { display: flex; gap: 8px; }
+
+.label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+button { font: inherit; font-size: 12px; color: var(--text); background: rgba(30, 44, 72, .8); border: 1px solid var(--edge);
+  border-radius: 999px; padding: 5px 11px; cursor: pointer; transition: background .12s, border-color .12s; }
+button:hover, button:focus-visible { background: rgba(48, 70, 110, .9); border-color: rgba(160, 210, 255, .45); outline: none; }
+button:disabled { opacity: .5; cursor: default; }
+.yes { color: #1a1300; background: var(--warn); border-color: var(--warn); font-weight: 600; }
+.yes:hover { background: #ffd36e; }
+
+/* Controls show while the pointer is over the window (or something in them has focus). */
+#bar { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px;
+  opacity: 0; transition: opacity .2s; }
+body:hover #bar, #bar:focus-within, body.typing #bar { opacity: 1; }
+#bar button { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border-color: transparent; font-size: 14px; color: var(--muted); }
+#bar button:hover, #bar button:focus-visible { color: var(--text); background: rgba(48, 70, 110, .9); }
+#bar button[aria-pressed=true] { color: var(--ok); }
+#bar select { font: inherit; font-size: 11px; color: var(--text); background: rgba(30, 44, 72, .9); border: 1px solid var(--edge);
+  border-radius: 999px; padding: 4px 6px; outline: none; max-width: 104px; }
+#bar select[hidden] { display: none; }
+#bar .sep { width: 1px; height: 18px; background: var(--edge); margin: 0 2px; }
+
+#type { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); width: 290px; display: none; gap: 6px; padding: 5px; margin: 0; }
+body.typing #type { display: flex; }
+#type input { flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--text); background: transparent; border: none; outline: none;
+  padding: 5px 8px; user-select: text; }
+#type input::placeholder { color: #6c7f99; }
+</style>
+</head>
+<body>
+<div id="stage" tabindex="0" role="button" aria-label="Talk">
+  <canvas id="orb" width="300" height="300" aria-hidden="true"></canvas>
+</div>
+<div id="caption" class="pill gone" role="status" aria-live="polite"></div>
+<section id="ask" class="pill" hidden>
+  <span class="label">Waiting for your OK</span>
+  <p id="ask-text"></p>
+  <div class="row"><button class="yes" id="ask-yes">Confirm</button><button id="ask-no">Cancel</button></div>
+</section>
+<form id="type" class="pill"><input type="text" id="text" maxlength="4000" placeholder="Type to Claude…" autocomplete="off" /></form>
+<div id="bar" class="pill">
+  <button id="hands" aria-pressed="true" title="Hands-free: listen again after each reply">⟳</button>
+  <button id="keyboard" title="Type instead (T)">⌨</button>
+  <button id="new" title="New conversation">＋</button>
+  <span class="sep"></span>
+  <select id="voice" title="Claude's voice" hidden>
+    <option value="af_heart">Heart</option>
+    <option value="af_bella">Bella</option>
+    <option value="af_nicole">Nicole</option>
+    <option value="am_michael">Michael</option>
+    <option value="am_fenrir">Fenrir</option>
+    <option value="am_puck">Puck</option>
+    <option value="bf_emma">Emma (UK)</option>
+    <option value="bm_george">George (UK)</option>
+  </select>
+  <button id="mute" aria-pressed="false" title="Mute Claude's voice">🔊</button>
+  <button id="close" title="Close (Esc)">✕</button>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const send = (what) => window.ipc && window.ipc.postMessage(what);
+addEventListener("contextmenu", (e) => e.preventDefault());
+
+// --- State ------------------------------------------------------------------------------------
+
+let state = "idle";            // idle | listening | thinking | speaking
+let away = true;               // hidden: no listening or talking
+let neural = false;            // Claude's own voice (Kokoro) is installed
+let conversationId = null, fresh = false;
+let speechId = 0;              // the reply being spoken in Claude's voice
+let target = 0;                // loudness 0–1 from the mic or the voice, for the orb
+let lastLevelAt = 0;
+let pending = [];              // actions waiting for an OK
+let replyText = "";
+
+function setState(s) {
+  state = s;
+  $("stage").setAttribute("aria-label", s === "listening" ? "Stop listening" : s === "speaking" ? "Interrupt" : "Talk");
+  if (s !== "listening" && s !== "speaking") target = 0;
+}
+
+let captionTimer = 0;
+/** One line under the orb; `kind` is "words" (what you say), "bad", or plain; `ms` hides it later. */
+function caption(text, kind, ms, settings) {
+  const c = $("caption");
+  clearTimeout(captionTimer);
+  c.replaceChildren();
+  c.className = "pill" + (kind ? " " + kind : "") + (text ? "" : " gone");
+  if (!text) return;
+  c.append(text);
+  if (settings) {
+    const b = document.createElement("button");
+    b.textContent = "Open Windows settings";
+    b.addEventListener("click", (e) => { e.stopPropagation(); send("open:" + settings); });
+    c.append(b);
+  }
+  if (ms) captionTimer = setTimeout(() => caption(""), ms);
+}
+
+// --- Listening --------------------------------------------------------------------------------
+
+function listen() {
+  if (away) return;
+  quiet();
+  setState("listening");
+  caption("");
+  send("listen");
+}
+
+function stopListening() {
+  send("stop");
+  setState("idle");
+}
+
+function tap() {
+  if (state === "idle") listen();
+  else if (state === "listening") stopListening();
+  else if (state === "speaking") listen();   // cut in and answer back
+}
+
+// Click the orb to talk; press and drag it to move the window.
+let downAt = null;
+$("stage").addEventListener("pointerdown", (e) => { if (e.button === 0) downAt = { x: e.screenX, y: e.screenY }; });
+addEventListener("pointermove", (e) => {
+  if (downAt && Math.hypot(e.screenX - downAt.x, e.screenY - downAt.y) > 5) { downAt = null; send("drag"); }
+});
+addEventListener("pointerup", (e) => {
+  if (downAt && e.target.closest("#stage")) tap();
+  downAt = null;
+});
+$("stage").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); tap(); } });
+
+addEventListener("keydown", (e) => {
+  const typing = document.activeElement === $("text");
+  if (e.key === "Escape") {
+    e.preventDefault();
+    if (typing) { document.body.classList.remove("typing"); $("stage").focus(); } else send("close");
+    return;
+  }
+  if (typing || e.repeat) return;
+  if (e.key === " ") { e.preventDefault(); tap(); }
+  if (e.key === "t" || e.key === "T") { e.preventDefault(); openTyping(); }
+});
+
+// --- Asking -----------------------------------------------------------------------------------
+
+function ask(text) {
+  text = text.trim();
+  if (!text) return;
+  replyText = "";
+  setState("thinking");
+  caption(text, "words");
+  send("ask:" + JSON.stringify({ text, conversation_id: conversationId, new: fresh }));
+  fresh = false;
+}
+
+function openTyping() {
+  if (state === "listening") stopListening();
+  document.body.classList.add("typing");
+  $("text").focus();
+}
+$("keyboard").addEventListener("click", () => {
+  if (document.body.classList.toggle("typing")) openTyping(); else $("stage").focus();
+});
+$("type").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (state === "thinking" || !$("text").value.trim()) return;
+  if (state === "listening") send("stop");
+  quiet();
+  ask($("text").value);
+  $("text").value = "";
+});
+
+$("new").addEventListener("click", () => {
+  if (state === "thinking") return;
+  conversationId = null;
+  fresh = true;
+  quiet();
+  if (state !== "listening") setState("idle");
+  caption("New conversation", "", 2000);
+});
+
+$("hands").addEventListener("click", () => {
+  const on = $("hands").getAttribute("aria-pressed") !== "true";
+  $("hands").setAttribute("aria-pressed", on);
+  caption(on ? "Hands-free: I'll listen again after each reply" : "Tap the orb when you want to talk", "", 2500);
+});
+const handsFree = () => $("hands").getAttribute("aria-pressed") === "true";
+
+$("mute").addEventListener("click", () => {
+  const muted = $("mute").getAttribute("aria-pressed") !== "true";
+  $("mute").setAttribute("aria-pressed", muted);
+  $("mute").textContent = muted ? "🔇" : "🔊";
+  if (muted && state === "speaking") { quiet(); after(); }
+});
+const voiceOn = () => $("mute").getAttribute("aria-pressed") !== "true";
+
+$("voice").addEventListener("change", () => {
+  send("voice:" + $("voice").value);
+  // Let them hear it.
+  if (state === "idle" && voiceOn()) speak("Hi, this is how I sound now.");
+});
+
+$("close").addEventListener("click", () => send("close"));
+
+// --- Speaking ---------------------------------------------------------------------------------
+
+/** Plain words for the voice: no markdown, links or code. */
+function spoken(t) {
+  return t.replace(/```[\s\S]*?```/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[*_#`>|~]/g, "")
+    .replace(/\s+/g, " ").trim();
+}
+
+function speak(t) {
+  const words = spoken(t || "");
+  if (!words || !voiceOn() || away) return after();
+  setState("speaking");
+  if (neural) {
+    speechId += 1;
+    send("speak:" + JSON.stringify({ id: speechId, text: words, voice: $("voice").value }));
+  } else {
+    systemVoice(words);
+  }
+}
+
+// The system's voice: when Claude's own isn't installed, or it fails.
+let sysVoice = null;
+function systemVoice(words) {
+  if (!window.speechSynthesis) return after();
+  if (!sysVoice) {
+    const all = speechSynthesis.getVoices();
+    sysVoice = all.find((v) => /natural/i.test(v.name) && v.lang.startsWith("en")) || all.find((v) => v.lang.startsWith("en")) || null;
+  }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(words);
+  if (sysVoice) u.voice = sysVoice;
+  u.rate = 1.04;
+  const done = () => { if (state === "speaking") after(); };
+  u.onend = done;
+  u.onerror = done;
+  speechSynthesis.speak(u);
+}
+
+function quiet() {
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  if (state === "speaking" && neural) send("hush");
+  speechId += 1;     // what's still coming for the old reply is ignored
+}
+
+/** Claude finished talking: listen again, or rest. */
+function after() {
+  target = 0;
+  // Hands-free keeps listening, also for a spoken yes or no to something waiting.
+  if (handsFree() && !away) listen();
+  else setState("idle");
+}
+
+// --- Actions waiting for an OK ----------------------------------------------------------------
+
+function showAsk() {
+  const p = pending[0];
+  $("ask").hidden = !p;
+  if (!p) return;
+  $("ask-text").textContent = p.description;
+  $("ask-yes").disabled = $("ask-no").disabled = false;
+}
+$("ask-yes").addEventListener("click", () => { $("ask-yes").disabled = $("ask-no").disabled = true; send("confirm:" + pending[0].id); });
+$("ask-no").addEventListener("click", () => { $("ask-yes").disabled = $("ask-no").disabled = true; send("cancel:" + pending[0].id); });
+function settle(id) {
+  pending = pending.filter((p) => p.id !== id);
+  showAsk();
+}
+
+// --- The orb ----------------------------------------------------------------------------------
+
+// Each state's colours (four glowing blobs), how bright, and how lively.
+const LOOKS = {
+  idle:      { colors: [[60, 130, 255], [120, 100, 255], [50, 200, 255], [90, 70, 210]], alpha: .5, spin: .25, size: .78 },
+  listening: { colors: [[56, 232, 255], [40, 140, 255], [60, 255, 220], [130, 170, 255]], alpha: .9, spin: .55, size: .9 },
+  thinking:  { colors: [[176, 124, 255], [255, 80, 200], [110, 90, 255], [56, 180, 255]], alpha: .9, spin: 1.6, size: .86 },
+  speaking:  { colors: [[44, 245, 160], [56, 232, 255], [255, 90, 170], [176, 124, 255]], alpha: .95, spin: .8, size: .92 },
+};
+const BLOBS = [0, 1, 2, 3].map((i) => ({ phase: i * Math.PI / 2, speed: [1, -1.3, .8, -.7][i], wob: 1.7 + i * .6 }));
+const look = { colors: LOOKS.idle.colors.map((c) => c.slice()), alpha: .5, spin: .25, size: .78 };
+let level = 0, angle = 0, lastT = 0, running = false;
+const canvas = $("orb"), g = canvas.getContext("2d");
+const dpr = Math.min(devicePixelRatio || 1, 2);
+canvas.width = 300 * dpr; canvas.height = 300 * dpr;
+canvas.style.width = canvas.style.height = "300px";
+g.scale(dpr, dpr);
+
+function frame(now) {
+  if (!running) return;
+  const t = now / 1000, dt = Math.min(.05, lastT ? t - lastT : .016);
+  lastT = t;
+  // Ease into the state's look.
+  const want = LOOKS[state], k = 1 - Math.pow(.02, dt);
+  look.colors.forEach((c, i) => c.forEach((v, j) => { c[j] = v + (want.colors[i][j] - v) * k; }));
+  for (const key of ["alpha", "spin", "size"]) look[key] += (want[key] - look[key]) * k;
+  // Loudness: quick up, slow down. With no level coming in while the system voice talks, make some.
+  let goal = target;
+  if (state === "speaking" && !neural) goal = .35 + .25 * Math.sin(t * 9) * Math.sin(t * 2.3);
+  if (state === "speaking" && neural && now - lastLevelAt > 400) goal *= .9;
+  level += (goal - level) * (goal > level ? .45 : .12);
+  const breathe = state === "thinking" ? .06 * Math.sin(t * 4) : .025 * Math.sin(t * 1.6);
+  angle += dt * look.spin;
+
+  const cx = 150, cy = 150;
+  const R = 92 * (look.size + breathe + level * .32);
+  g.clearRect(0, 0, 300, 300);
+  // A soft halo behind everything.
+  const halo = g.createRadialGradient(cx, cy, R * .3, cx, cy, R * 1.55);
+  const [hr, hg, hb] = look.colors[0];
+  halo.addColorStop(0, `rgba(${hr|0},${hg|0},${hb|0},${.22 * look.alpha + level * .15})`);
+  halo.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = halo;
+  g.fillRect(0, 0, 300, 300);
+  // The blobs, mixing as light does.
+  g.globalCompositeOperation = "screen";
+  BLOBS.forEach((b, i) => {
+    const a = angle * b.speed + b.phase;
+    const reach = R * (.34 + level * .22 + .07 * Math.sin(t * b.wob));
+    const x = cx + Math.cos(a) * reach, y = cy + Math.sin(a * 1.1) * reach;
+    const r = R * (.58 + .1 * Math.sin(t * b.wob + i) + level * .16);
+    const [cr, cg, cb] = look.colors[i];
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(${cr|0},${cg|0},${cb|0},${.85 * look.alpha})`);
+    grad.addColorStop(.45, `rgba(${cr|0},${cg|0},${cb|0},${.4 * look.alpha})`);
+    grad.addColorStop(1, `rgba(${cr|0},${cg|0},${cb|0},0)`);
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  });
+  // A bright core, brighter when there's sound.
+  const core = g.createRadialGradient(cx, cy - R * .08, 0, cx, cy, R * .55);
+  core.addColorStop(0, `rgba(255,255,255,${.03 + level * .12})`);
+  core.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = core;
+  g.beginPath(); g.arc(cx, cy, R * .6, 0, Math.PI * 2); g.fill();
+  g.globalCompositeOperation = "source-over";
+  // A faint rim that ripples while there's sound.
+  g.lineWidth = 1.2;
+  g.strokeStyle = `rgba(${hr|0},${hg|0},${hb|0},${.12 + level * .35})`;
+  g.beginPath();
+  for (let s = 0; s <= 96; s++) {
+    const th = s / 96 * Math.PI * 2;
+    const wave = level * 6 * Math.sin(th * 6 + t * 7) * Math.sin(th * 3 - t * 3);
+    const rr = R * .98 + wave;
+    const px = cx + Math.cos(th) * rr, py = cy + Math.sin(th) * rr;
+    s ? g.lineTo(px, py) : g.moveTo(px, py);
+  }
+  g.stroke();
+  requestAnimationFrame(frame);
+}
+function animate(on) {
+  if (on === running) return;
+  running = on;
+  lastT = 0;
+  if (on) requestAnimationFrame(frame);
+}
+
+// --- From the tray ----------------------------------------------------------------------------
+
+window.talk = {
+  show(setup) {
+    away = false;
+    neural = !!(setup && setup.neural);
+    $("voice").hidden = !neural;
+    if (setup && setup.voice) $("voice").value = setup.voice;
+    animate(true);
+    // Opening it is like raising your phone to Siri: it's listening.
+    if (state === "idle") listen();
+    $("stage").focus();
+  },
+  away() {
+    away = true;
+    quiet();
+    if (state === "listening" || state === "speaking") setState("idle");
+    document.body.classList.remove("typing");
+    animate(false);
+  },
+  /** From the voice helper: what the microphone heard, and how Claude's voice is going. */
+  heard(h) {
+    switch (h.kind) {
+      case "preparing": case "voice_preparing": caption(h.text); break;
+      case "level": if (state === "listening") { target = h.level; lastLevelAt = performance.now(); } break;
+      case "voice_level": if (state === "speaking" && neural) { target = h.level; lastLevelAt = performance.now(); } break;
+      case "listening": if (state === "listening" && $("caption").textContent.startsWith("Loading")) caption(""); break;
+      case "hearing": if (state === "listening") caption(h.text, "words"); break;
+      case "said": if (state === "listening") ask(h.text); break;
+      case "silence": if (state === "listening") { setState("idle"); caption(""); } break;
+      case "failed": if (state === "listening") { setState("idle"); caption(h.message, "bad", 0, h.settings); } break;
+      case "voice_start": break;
+      case "voice_end": if (h.id === speechId && state === "speaking") after(); break;
+      case "voice_failed":
+        // Claude's own voice couldn't: the system's says it instead.
+        if (h.id === speechId && state === "speaking") systemVoice(spoken(replyText));
+        break;
+    }
+  },
+  /** How Claude's answer is coming along. */
+  progress(p) {
+    switch (p.type) {
+      case "status": if (state === "thinking") caption(p.text); break;
+      case "answer":
+        if (p.conversation_id) conversationId = p.conversation_id;
+        replyText = p.reply || "";
+        pending = pending.concat(p.pending || []);
+        showAsk();
+        if (state !== "thinking") break;
+        // Spoken, so it isn't written out, unless the voice is muted.
+        caption(voiceOn() ? "" : replyText, "", voiceOn() ? 0 : 15000);
+        speak(replyText);
+        break;
+      case "error":
+        if (state === "thinking") { setState("idle"); caption(p.message, "bad", 12000); }
+        break;
+      case "confirmed":
+        settle(p.id);
+        replyText = p.text;
+        if (state === "listening") send("stop");
+        if (state !== "thinking") { caption(voiceOn() ? "" : p.text, p.ok ? "" : "bad", 12000); speak(p.text); }
+        break;
+      case "cancelled":
+        settle(p.id);
+        break;
+    }
+  },
+};
+</script>
+</body>
+</html>

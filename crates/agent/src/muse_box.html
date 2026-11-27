@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Muse</title>
+<style>
+@font-face { font-family: 'Orbitron'; font-weight: 400 900; src: url(data:font/woff2;base64,{{ORBITRON}}) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 100 800; src: url(data:font/woff2;base64,{{MONO}}) format('woff2'); }
+:root {
+  --bg: #04060c; --surface-2: #12203a; --border: #1a2b47; --line: rgba(176, 124, 255, .3);
+  --text: #e4f4ff; --muted: #7f95b2; --accent: #38e8ff; --accent-2: #b07cff; --ok: #2cf5a0; --bad: #ff4f6e;
+  color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; user-select: none; cursor: default; }
+body { color: var(--text); border: 1px solid var(--line); display: flex; flex-direction: column;
+  background: radial-gradient(120% 50% at 50% -10%, rgba(176, 124, 255, .18), transparent 60%),
+    radial-gradient(90% 50% at -10% 110%, rgba(56, 232, 255, .12), transparent 60%), var(--bg); }
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+  background-image: linear-gradient(rgba(176, 124, 255, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(176, 124, 255, .05) 1px, transparent 1px);
+  background-size: 24px 24px; mask-image: linear-gradient(to bottom, #000, transparent 80%); }
+header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px; position: relative; cursor: move; }
+.orb { width: 12px; height: 12px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 10px var(--accent-2); flex-shrink: 0; }
+.running .orb { animation: pulse 1.1s infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+h1 { margin: 0; font-family: 'Orbitron', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  background: linear-gradient(90deg, var(--text), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+#state { margin-left: auto; }
+.running #state { color: var(--accent-2); }
+button { font: inherit; font-size: 13px; color: var(--text); background: rgba(18, 32, 58, .7);
+  border: 1px solid var(--border); border-radius: 4px; padding: 9px 12px; cursor: pointer; display: flex; align-items: center; gap: 10px;
+  transition: border-color .12s, box-shadow .12s, background .12s; }
+button:hover, button:focus-visible { border-color: var(--line); background: var(--surface-2); box-shadow: 0 0 12px -4px var(--accent-2); outline: none; }
+button:disabled { opacity: .5; cursor: default; box-shadow: none; }
+header .x { width: 24px; height: 24px; padding: 0; justify-content: center; font-size: 14px; margin: -4px -4px 0 0;
+  color: var(--muted); background: transparent; border-color: transparent; }
+header .x:hover, header .x:focus-visible { color: var(--text); }
+main { display: flex; flex-direction: column; gap: 8px; padding: 0 12px; flex: 1; min-height: 0; position: relative; }
+#start { justify-content: flex-start; }
+#start .k { width: 6px; height: 6px; border-radius: 1px; background: var(--accent-2); box-shadow: 0 0 6px var(--accent-2); flex-shrink: 0; }
+#start small { margin-left: auto; color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.mail { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; margin-top: 4px; padding: 10px; border: 1px solid var(--border);
+  border-radius: 4px; background: rgba(10, 18, 34, .74); }
+.mail .top { display: flex; align-items: baseline; gap: 8px; }
+.mail .top .label:last-child { margin-left: auto; letter-spacing: .04em; }
+textarea { flex: 1; min-height: 0; resize: none; font: inherit; font-size: 13px; line-height: 1.4; color: var(--text); user-select: text;
+  background: rgba(4, 6, 12, .6); border: 1px solid var(--border); border-radius: 3px; padding: 7px 8px; outline: none; }
+textarea:focus { border-color: var(--line); box-shadow: 0 0 10px -4px var(--accent-2); }
+textarea::placeholder { color: #51647f; }
+.send { display: flex; align-items: center; gap: 8px; }
+.send .label { flex: 1; letter-spacing: .04em; text-transform: none; }
+#send { padding: 6px 14px; color: #0c0618; background: var(--accent-2); border-color: var(--accent-2); font-weight: 600; }
+#send:hover:not(:disabled) { background: #c9a6ff; }
+#note { margin: 6px 12px 10px; font-size: 12px; color: var(--muted); min-height: 16px; }
+#note.bad { color: var(--bad); }
+#note.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<header>
+  <span class="orb" aria-hidden="true"></span><h1>Muse</h1>
+  <span id="state" class="label">Idle</span>
+  <button class="x" data-send="close" title="Close (Esc)" aria-label="Close">✕</button>
+</header>
+<main>
+  <button id="start" data-send="start"><span class="k"></span>Begin musing<small>Think &amp; make</small></button>
+  <section class="mail">
+    <div class="top"><span class="label">Mail Muse</span><span class="label" id="count"></span></div>
+    <textarea id="text" maxlength="{{MAX_MAIL}}" placeholder="An idea, a question, something to make… Muse reads its mail first next session."></textarea>
+    <div class="send"><span class="label">Ctrl+Enter sends</span><button id="send" disabled>Send</button></div>
+  </section>
+</main>
+<div id="note" role="status"></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const send = (what) => window.ipc && window.ipc.postMessage(what);
+for (const b of document.querySelectorAll("[data-send]")) b.addEventListener("click", () => send(b.dataset.send));
+addEventListener("keydown", (e) => { if (e.key === "Escape") send("close"); });
+addEventListener("contextmenu", (e) => e.preventDefault());
+document.querySelector("header").addEventListener("mousedown", (e) => {
+  if (e.button === 0 && !e.target.closest("button")) send("drag");
+});
+
+const text = $("text");
+let sending = false;
+const refresh = () => {
+  const n = text.value.trim().length;
+  $("send").disabled = sending || n === 0;
+  $("count").textContent = n ? n.toLocaleString() : "";
+};
+const mail = () => {
+  if ($("send").disabled) return;
+  sending = true;
+  refresh();
+  send("mail:" + text.value);
+};
+text.addEventListener("input", refresh);
+text.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); mail(); } });
+$("send").addEventListener("click", mail);
+
+let noteTimer = 0;
+window.museBox = {
+  show(m) {
+    this.muse(m);
+    this.note("");
+    text.focus();
+  },
+  /** null once Muse isn't available here any more. */
+  muse(m) {
+    const running = !!(m && m.running);
+    document.body.classList.toggle("running", running);
+    $("state").textContent = !m ? "Unavailable" : running ? "Thinking…" : "Idle";
+    $("start").disabled = !m || running;
+    const left = m && !running && m.unfinished;
+    $("start").firstChild.nextSibling.textContent = left ? "Carry on musing" : "Begin musing";
+    $("start").querySelector("small").textContent = running ? "On the HUD" : left ? `Picks up #${m.unfinished}` : "Think & make";
+  },
+  mailed() {
+    text.value = "";
+    sending = false;
+    refresh();
+  },
+  note(t, bad) {
+    // A failed send lets you try again.
+    if (bad) { sending = false; refresh(); }
+    $("note").textContent = t;
+    $("note").classList.toggle("bad", !!bad);
+    $("note").classList.toggle("ok", !bad && !!t);
+    clearTimeout(noteTimer);
+    if (t) noteTimer = setTimeout(() => this.note(""), 8000);
+  },
+};
+</script>
+</body>
+</html>

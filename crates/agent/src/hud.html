@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Claude's HUD</title>
+<style>
+@font-face { font-family: 'Orbitron'; font-weight: 400 900; src: url(data:font/woff2;base64,{{ORBITRON}}) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 100 800; src: url(data:font/woff2;base64,{{MONO}}) format('woff2'); }
+:root {
+  --cyan: #38e8ff; --violet: #b07cff; --green: #2cf5a0; --amber: #ffc23d; --red: #ff4f6e; --white: #e4f4ff;
+  --text: #e4f4ff; --muted: #8aa2c2;
+  --glass: rgba(5, 10, 22, 0.9); --line: rgba(56, 232, 255, 0.4);
+  --display: 'Orbitron', 'Segoe UI', sans-serif; --mono: 'JetBrains Mono', Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; color: var(--text);
+  font-family: 'Segoe UI', system-ui, sans-serif; pointer-events: none; user-select: none; }
+#root { position: fixed; inset: 0; opacity: 0; transition: opacity .35s ease; }
+#root.on { opacity: 1; }
+.area { position: absolute; }
+
+/* ------------------------------------------------------------- frame: "Claude has the wheel" */
+.frame { position: absolute; overflow: hidden; }
+.frame .edge { position: absolute; inset: 0;
+  box-shadow: inset 0 0 0 2px rgba(56,232,255,.62), inset 0 0 26px rgba(56,232,255,.30), inset 0 0 70px rgba(56,232,255,.14);
+  animation: edge 3.2s ease-in-out infinite; }
+@keyframes edge { 50% { box-shadow: inset 0 0 0 2px rgba(56,232,255,.42), inset 0 0 20px rgba(56,232,255,.20), inset 0 0 60px rgba(56,232,255,.10); } }
+.corner { position: absolute; width: 64px; height: 64px; border: 3px solid var(--cyan);
+  filter: drop-shadow(0 0 6px var(--cyan)) drop-shadow(0 0 14px rgba(56,232,255,.7)); }
+.corner.tl { left: 8px; top: 8px; border-right: 0; border-bottom: 0; }
+.corner.tr { right: 8px; top: 8px; border-left: 0; border-bottom: 0; }
+.corner.bl { left: 8px; bottom: 8px; border-right: 0; border-top: 0; }
+.corner.br { right: 8px; bottom: 8px; border-left: 0; border-top: 0; }
+.corner::after { content: ''; position: absolute; width: 7px; height: 7px; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+.corner.tl::after { left: 6px; top: 6px; } .corner.tr::after { right: 6px; top: 6px; }
+.corner.bl::after { left: 6px; bottom: 6px; } .corner.br::after { right: 6px; bottom: 6px; }
+/* A slow scanner line, top to bottom. */
+.frame .sweep { position: absolute; left: 0; right: 0; height: 2px; top: -4px;
+  background: linear-gradient(90deg, transparent, rgba(56,232,255,.55) 30%, rgba(176,124,255,.55) 70%, transparent);
+  box-shadow: 0 0 14px rgba(56,232,255,.45); opacity: .5; animation: sweep 9s linear infinite; }
+@keyframes sweep { to { top: 100%; } }
+
+/* ------------------------------------------------------------- status bar and activity feed */
+#bar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px;
+  padding: 8px 22px 8px 16px; background: var(--glass); border: 1px solid var(--line);
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+  box-shadow: 0 0 24px rgba(56,232,255,.22); max-width: 70%; white-space: nowrap; }
+#bar .brand { font-family: var(--display); font-weight: 800; letter-spacing: .22em; font-size: 13px; color: var(--cyan);
+  text-shadow: 0 0 10px rgba(56,232,255,.8); }
+#bar .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green);
+  animation: pulse 1.4s ease-in-out infinite; flex: none; }
+@keyframes pulse { 50% { transform: scale(.6); opacity: .5; } }
+#bar .by { font-family: var(--display); font-size: 10px; letter-spacing: .14em; color: var(--violet); text-transform: uppercase; }
+#bar .status { font-family: var(--mono); font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; max-width: 640px; }
+#bar .clock { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+#bar .sep { width: 1px; height: 16px; background: var(--line); flex: none; }
+#feed { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.feed { font-family: var(--mono); font-size: 12px; color: var(--text); background: rgba(5,10,22,.82); border: 1px solid rgba(56,232,255,.25);
+  border-left: 3px solid var(--amber); padding: 3px 12px 3px 9px; white-space: nowrap; animation: feed-in .3s cubic-bezier(.2,.9,.3,1.3); }
+.feed b { color: var(--amber); font-weight: 700; margin-right: 8px; letter-spacing: .08em; font-size: 10px; }
+.feed.old { animation: fade-out .8s ease forwards; }
+@keyframes feed-in { from { opacity: 0; transform: translateY(-8px) scale(.96); } }
+
+/* ------------------------------------------------------------- panels (you can drag and flick them) */
+#panels { position: absolute; inset: 0; }
+.panel { position: absolute; left: 0; top: 0; width: 390px; background: var(--glass); border: 1px solid var(--line);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+  padding: 10px 14px 12px; box-shadow: 0 0 22px rgba(56,232,255,.14); overflow: hidden;
+  pointer-events: auto; cursor: grab; will-change: transform; }
+.panel.born { animation: panel-in .45s cubic-bezier(.2,.9,.3,1.2); }
+.panel::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  background: linear-gradient(90deg, var(--cyan), var(--violet) 60%, transparent); }
+.panel .scan { position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); }
+.panel:hover { border-color: rgba(56,232,255,.75); box-shadow: 0 0 26px rgba(56,232,255,.3); }
+.panel:hover .grip { opacity: 1; }
+.panel.lifted { cursor: grabbing; border-color: var(--cyan); box-shadow: 0 0 34px rgba(56,232,255,.45), 0 18px 40px rgba(0,0,0,.5); }
+.panel.tween { transition: transform .55s cubic-bezier(.2,.9,.25,1.05); }
+@keyframes panel-in { from { opacity: 0; } }
+.head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; gap: 10px; }
+.head .t { font-family: var(--display); font-size: 11px; font-weight: 700; letter-spacing: .26em; color: var(--cyan); }
+.head .n { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.grip { font-family: var(--mono); font-size: 10px; color: var(--cyan); opacity: .35; letter-spacing: -1px; margin-left: auto; transition: opacity .2s; }
+.spark { position: absolute; pointer-events: none; background: var(--white); box-shadow: 0 0 12px var(--cyan), 0 0 26px var(--cyan); }
+
+/* Scoped to the element: the panels themselves carry their id ("plan", "board") as a class too. */
+ul.plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+ul.plan li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; font-size: 13px; line-height: 1.35; align-items: start; }
+ul.plan .i { font-family: var(--mono); text-align: center; }
+ul.plan .todo .i { color: var(--muted); }
+ul.plan .todo { color: #b8c8dc; }
+ul.plan .doing .i { color: var(--amber); animation: pulse 1.1s infinite; }
+ul.plan .doing { color: var(--text); text-shadow: 0 0 8px rgba(255,194,61,.35); }
+ul.plan .done .i { color: var(--green); }
+ul.plan .done { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(44,245,160,.5); }
+ul.plan .failed .i, ul.plan .failed { color: var(--red); }
+
+.note { font-family: var(--mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+  max-height: 280px; overflow: hidden; display: flex; flex-direction: column-reverse; }
+.note .h { color: var(--cyan); font-weight: 700; }
+.note .b::before { content: '▸ '; color: var(--violet); }
+.note .cx { color: var(--green); }
+.panel.notepad .body { cursor: text; }
+.note-edit { display: block; width: 100%; min-height: 90px; max-height: 280px; resize: none; margin: 0; padding: 6px 8px;
+  font-family: var(--mono); font-size: 12.5px; line-height: 1.5; color: var(--text); caret-color: var(--cyan);
+  background: rgba(2,6,14,.7); border: 1px solid var(--cyan); border-radius: 2px; outline: none;
+  box-shadow: 0 0 14px rgba(56,232,255,.3) inset, 0 0 10px rgba(56,232,255,.25); cursor: text; }
+.note-edit::selection { background: rgba(56,232,255,.35); }
+.panel.editing { border-color: var(--cyan); cursor: default; }
+.note-hint { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 6px; letter-spacing: .04em; }
+
+svg.board { width: 100%; aspect-ratio: 1000 / 600; display: block;
+  background: radial-gradient(rgba(56,232,255,.10) 1px, transparent 1px) 0 0 / 24px 24px, rgba(2,6,14,.55);
+  border: 1px solid rgba(56,232,255,.16); }
+svg.board .new { stroke-dasharray: 2400; stroke-dashoffset: 2400; animation: draw 1.1s ease forwards; }
+svg.board text.new { stroke-dasharray: none; stroke-dashoffset: 0; opacity: 0; animation: fade-in .6s ease forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes fade-in { to { opacity: 1; } }
+
+/* ------------------------------------------------------------- markers on the screen */
+.mark { position: absolute; transform: translate(-50%, -50%); }
+.mark .ring { width: 64px; height: 64px; border-radius: 50%; border: 2px solid currentColor; box-shadow: 0 0 14px currentColor, inset 0 0 10px currentColor;
+  animation: ring 1.6s ease-in-out infinite; }
+.mark .ring::after { content: ''; position: absolute; inset: -12px; border-radius: 50%; border: 1px dashed currentColor; opacity: .6; animation: spin 6s linear infinite; }
+@keyframes ring { 50% { transform: scale(.82); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mark.box { transform: none; border: 2px solid currentColor; box-shadow: 0 0 12px currentColor, inset 0 0 12px rgba(255,255,255,.04); }
+.mark.box::before, .mark.box::after { content: ''; position: absolute; width: 14px; height: 14px; border: 3px solid currentColor; }
+.mark.box::before { left: -6px; top: -6px; border-right: 0; border-bottom: 0; }
+.mark.box::after { right: -6px; bottom: -6px; border-left: 0; border-top: 0; }
+.mark .label { position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%); white-space: nowrap;
+  font-family: var(--mono); font-size: 13px; padding: 4px 10px; color: var(--text); background: var(--glass); border: 1px solid currentColor;
+  box-shadow: 0 0 10px currentColor; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+.mark.box .label { left: 0; transform: none; }
+.mark.tag { transform: translate(-50%, -50%); }
+.mark.tag .label { position: static; transform: none; display: block; }
+.mark .arrow { width: 90px; height: 90px; transform: translate(-6px, -6px); animation: nudge 1s ease-in-out infinite; overflow: visible; }
+@keyframes nudge { 50% { transform: translate(4px, 4px); } }
+.mark.arrowmark { transform: none; }
+.mark.arrowmark .label { left: 92px; top: 76px; transform: none; }
+@keyframes fade-out { to { opacity: 0; } }
+.mark.pop { animation: pop .35s cubic-bezier(.2,.9,.3,1.4); }
+@keyframes pop { from { opacity: 0; transform: translate(-50%, -50%) scale(1.6); } }
+.mark.box.pop, .mark.arrowmark.pop { animation: fade-in .3s ease; }
+
+/* Quiet look: a small pill says the HUD is there. */
+#idle { position: absolute; display: flex; justify-content: center; pointer-events: none; }
+#idle .pill { margin-top: 14px; display: flex; align-items: center; gap: 9px; padding: 5px 14px; background: rgba(5,10,22,.72);
+  border: 1px solid rgba(56,232,255,.22); clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  font-family: var(--display); font-size: 9px; letter-spacing: .24em; color: rgba(56,232,255,.75); opacity: .8; transition: opacity .4s; }
+#idle .pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 6px rgba(138,162,194,.6); }
+#idle .pill b { color: var(--muted); font-weight: 400; letter-spacing: .18em; }
+#root.claude #idle { display: none; }
+.x { pointer-events: auto; cursor: pointer; font-family: var(--mono); font-size: 13px; line-height: 1; color: var(--muted); padding: 0 2px; opacity: .45; transition: opacity .2s, color .2s; }
+.panel:hover .x { opacity: .9; }
+.x:hover { color: var(--red); opacity: 1; }
+
+/* Only while Claude drives: the frame, bar, feed, markers and pointer. */
+#root:not(.claude) #frames, #root:not(.claude) #primary, #root:not(.claude) #marks,
+#root:not(.claude) #trails, #root:not(.claude) #reticle { display: none; }
+
+/* At rest, nothing loops. This window covers the whole desktop, so every frame of a looping
+   animation (however small) repaints and recomposites all of it: most of a CPU core. Loops play
+   for a few seconds after something changes, then settle into their still look. */
+#root.calm .frame .edge, #root.calm .frame .sweep, #root.calm #bar .dot, #root.calm .plan .doing .i,
+#root.calm .mark .ring, #root.calm .mark .ring::after, #root.calm .mark .arrow, #root.calm .orb,
+#root.calm #reticle .spin { animation: none; }
+
+/* ------------------------------------------------------------- agent cards (Muse) */
+.panel.card { width: 330px; padding: 9px 12px 10px; }
+.panel.card::before { background: linear-gradient(90deg, var(--violet), var(--cyan) 70%, transparent); }
+.panel.card .head { margin-bottom: 5px; }
+.panel.card .head .t { color: var(--violet); }
+.cardline { display: grid; grid-template-columns: 14px 1fr; gap: 9px; align-items: start; font-family: var(--mono); font-size: 12px; line-height: 1.45; color: var(--text); }
+.orb { width: 10px; height: 10px; margin-top: 3px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 10px var(--violet), 0 0 20px rgba(176,124,255,.6); animation: pulse 1.3s ease-in-out infinite; }
+.done .orb { background: var(--green); box-shadow: 0 0 10px var(--green); animation: none; }
+.cardline .txt { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; word-break: break-word; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 13px; }
+ul.plan.goals { margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(176,124,255,.2); gap: 3px; }
+ul.plan.goals li { grid-template-columns: 14px 1fr; gap: 7px; font-size: 11.5px; line-height: 1.3; }
+
+/* ------------------------------------------------------------- messages ("incoming transmission") */
+#msgs { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 12%; }
+.msg { pointer-events: auto; cursor: pointer; position: relative; width: min(560px, 80%); background: rgba(5,10,22,.94); border: 1px solid var(--line);
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+  padding: 14px 20px 18px; box-shadow: 0 0 40px rgba(56,232,255,.25); animation: msg-in .6s cubic-bezier(.2,.9,.3,1.15); overflow: hidden; }
+.msg::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(var(--cyan), var(--violet)); box-shadow: 0 0 12px var(--cyan); }
+.msg .k { display: flex; justify-content: space-between; gap: 12px; font-family: var(--display); font-size: 10px; letter-spacing: .26em; color: var(--cyan); margin-bottom: 8px; }
+.msg .k i { font-style: normal; color: var(--muted); letter-spacing: .12em; }
+.msg h3 { margin: 0 0 6px; font-family: var(--display); font-size: 17px; font-weight: 700; letter-spacing: .06em; color: var(--text); text-shadow: 0 0 12px rgba(56,232,255,.35); }
+.msg p { margin: 0; font-size: 15px; line-height: 1.5; color: #d6e8fa; white-space: pre-wrap; word-break: break-word; }
+.msg .hint { margin-top: 10px; font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: .08em; }
+.msg .bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: linear-gradient(90deg, var(--cyan), var(--violet)); transform-origin: left; }
+.msg:hover { border-color: rgba(56,232,255,.8); }
+.msg.gone { animation: msg-out .35s ease forwards; }
+@keyframes msg-in { 0% { opacity: 0; transform: scaleY(.04) scaleX(.6); filter: brightness(3); } 60% { opacity: 1; transform: scaleY(1.04) scaleX(1); } }
+@keyframes msg-out { to { opacity: 0; transform: scaleY(.04); } }
+@keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* ------------------------------------------------------------- Claude's pointer */
+#trails { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#trails line { vector-effect: non-scaling-stroke; }
+#trails .trail { stroke: var(--cyan); stroke-width: 2; stroke-dasharray: 6 6; opacity: .9; animation: trail 1.3s ease forwards; }
+#trails .drag { stroke: var(--violet); stroke-width: 3; opacity: .95; animation: trail 2.2s ease forwards; }
+@keyframes trail { to { opacity: 0; } }
+#reticle { position: absolute; width: 0; height: 0; transition: left .38s cubic-bezier(.3,.8,.3,1), top .38s cubic-bezier(.3,.8,.3,1), opacity .6s; opacity: 0; }
+#reticle.on { opacity: 1; }
+#reticle.idle { opacity: .35; }
+#reticle svg { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; overflow: visible; filter: drop-shadow(0 0 6px var(--cyan)); }
+#reticle .spin { transform-origin: 30px 30px; animation: spin 4s linear infinite; }
+#reticle .tag { position: absolute; left: 26px; top: 18px; font-family: var(--display); font-size: 9px; letter-spacing: .2em; color: var(--cyan);
+  background: var(--glass); border: 1px solid var(--line); padding: 2px 7px; white-space: nowrap; }
+#reticle .tag b { color: var(--amber); font-weight: 700; margin-left: 6px; }
+.ripple { position: absolute; width: 0; height: 0; }
+.ripple i { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--cyan);
+  box-shadow: 0 0 12px var(--cyan); animation: ripple .8s ease-out forwards; }
+.ripple i:nth-child(2) { animation-delay: .14s; }
+.ripple.right i { border-color: var(--violet); box-shadow: 0 0 12px var(--violet); }
+@keyframes ripple { to { transform: scale(3.6); opacity: 0; } }
+.chev { position: absolute; font-family: var(--mono); font-size: 22px; color: var(--cyan); text-shadow: 0 0 10px var(--cyan);
+  transform: translate(-50%, -50%); animation: chev .9s ease-out forwards; }
+@keyframes chev { to { opacity: 0; transform: translate(-50%, var(--dy)); } }
+</style>
+</head>
+<body>
+<div id="root" class="calm">
+  <div id="frames"></div>
+  <svg id="trails" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+  <div id="marks"></div>
+  <div id="primary" class="area">
+    <div id="bar">
+      <span class="dot"></span><span class="brand">CLAUDE</span><span class="sep"></span>
+      <span class="by"></span><span class="status"></span><span class="sep"></span><span class="clock">00:00</span>
+    </div>
+    <div id="feed"></div>
+  </div>
+  <div id="idle" class="area"><div class="pill"><i></i>CLAUDE<b>STANDING BY</b></div></div>
+  <div id="msgs" class="area"></div>
+  <div id="panels"></div>
+  <div id="fx"></div>
+  <div id="reticle">
+    <svg viewBox="0 0 60 60">
+      <g class="spin" fill="none" stroke="#38e8ff" stroke-width="1.5">
+        <path d="M30 4 A26 26 0 0 1 56 30" /><path d="M30 56 A26 26 0 0 1 4 30" />
+      </g>
+      <g stroke="#38e8ff" stroke-width="2"><line x1="30" y1="12" x2="30" y2="22"/><line x1="30" y1="38" x2="30" y2="48"/><line x1="12" y1="30" x2="22" y2="30"/><line x1="38" y1="30" x2="48" y2="30"/></g>
+      <circle cx="30" cy="30" r="3" fill="#2cf5a0" />
+    </svg>
+    <div class="tag">CLAUDE<b></b></div>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const COLORS = { cyan: '#38e8ff', violet: '#b07cff', green: '#2cf5a0', amber: '#ffc23d', red: '#ff4f6e', white: '#e4f4ff' };
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const pct = (f) => (f * 100).toFixed(4) + '%';
+const send = (msg) => window.ipc && window.ipc.postMessage(JSON.stringify(msg));
+let started = 0, lastPointer = null, idleTimer = 0, boardCount = 0, shownMarks = new Set();
+let layout = { primary: { x: 0, y: 0, w: 1, h: 1 }, screens: [{ x: 0, y: 0, w: 1, h: 1 }], frame: 'all', panels: {}, reset: 0 };
+let frameKey = '';
+
+// ============================================================ content
+function notepad(text) {
+  const lines = text.split('\n').map((l) => {
+    if (/^#{1,3}\s/.test(l)) return `<span class="h">${esc(l.replace(/^#+\s*/, ''))}</span>`;
+    if (/^\s*\[x\]\s/i.test(l)) return `<span class="cx">✓ ${esc(l.replace(/^\s*\[x\]\s*/i, ''))}</span>`;
+    if (/^\s*\[ \]\s/.test(l)) return `<span>☐ ${esc(l.replace(/^\s*\[ \]\s*/, ''))}</span>`;
+    if (/^\s*[-*]\s/.test(l)) return `<span class="b">${esc(l.replace(/^\s*[-*]\s*/, ''))}</span>`;
+    return esc(l);
+  });
+  // column-reverse keeps the newest lines in view when it overflows.
+  return `<div>${lines.join('\n')}</div>`;
+}
+
+function shape(s, isNew) {
+  const c = COLORS[s.color] || COLORS.cyan, n = isNew ? ' class="new"' : '';
+  const stroke = `stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+  const label = (x, y, t) => t ? `<text x="${x}" y="${y}" fill="${c}" font-family="JetBrains Mono" font-size="20" text-anchor="middle" dominant-baseline="middle"${n}>${esc(t)}</text>` : '';
+  switch (s.kind) {
+    case 'text': return `<text x="${s.at.x}" y="${s.at.y}" fill="${c}" font-family="JetBrains Mono" font-size="${s.size}" dominant-baseline="hanging"${n}>${esc(s.text)}</text>`;
+    case 'line': return `<line x1="${s.from.x}" y1="${s.from.y}" x2="${s.to.x}" y2="${s.to.y}" ${stroke}${n}/>`;
+    case 'arrow': {
+      const a = Math.atan2(s.to.y - s.from.y, s.to.x - s.from.x), L = 18;
+      const h1 = [s.to.x - L * Math.cos(a - .45), s.to.y - L * Math.sin(a - .45)], h2 = [s.to.x - L * Math.cos(a + .45), s.to.y - L * Math.sin(a + .45)];
+      return `<path d="M${s.from.x} ${s.from.y} L${s.to.x} ${s.to.y} M${h1} L${s.to.x} ${s.to.y} L${h2}" ${stroke}${n}/>`;
+    }
+    case 'rect': return `<rect x="${s.at.x}" y="${s.at.y}" width="${s.w}" height="${s.h}" ${stroke}${n}/>` + label(s.at.x + s.w / 2, s.at.y + s.h / 2, s.label);
+    case 'ellipse': return `<ellipse cx="${s.at.x}" cy="${s.at.y}" rx="${s.w / 2}" ry="${s.h / 2}" ${stroke}${n}/>` + label(s.at.x, s.at.y, s.label);
+    case 'path': return `<path d="M${s.points.map((p) => p.x + ' ' + p.y).join(' L')}" ${stroke}${n}/>`;
+  }
+  return '';
+}
+
+/** id → [title, count, body html], for the panels that have something to show. */
+function panelContent(st) {
+  const out = {};
+  if (st.plan.length) {
+    const done = st.plan.filter((s) => s.status === 'done').length;
+    const icon = { todo: '○', doing: '◉', done: '✓', failed: '✕' };
+    out.plan = ['PLAN', `${done}/${st.plan.length}`,
+      '<ul class="plan">' + st.plan.map((s) => `<li class="${s.status}"><span class="i">${icon[s.status] || '○'}</span><span>${esc(s.text)}</span></li>`).join('') + '</ul>'];
+  }
+  if (st.notepad.trim()) out.notepad = ['NOTEPAD', `${st.notepad.length} ch`, `<div class="note">${notepad(st.notepad)}</div>`];
+  if (st.board.length) {
+    const fresh = st.board.length >= boardCount ? boardCount : 0;
+    out.board = ['WHITEBOARD', `${st.board.length} obj`,
+      `<svg class="board" viewBox="0 0 1000 600" style="filter: drop-shadow(0 0 3px rgba(56,232,255,.5))">${st.board.map((s, i) => shape(s, i >= fresh)).join('')}</svg>`];
+  }
+  boardCount = st.board.length;
+  return out;
+}
+
+// ============================================================ panel physics
+let ORDER = ['plan', 'notepad', 'board'];
+const els = {};           // id → element
+const pos = {};           // id → { x, y } top-left, CSS px
+const vel = {};           // id → { x, y } px per ms while sliding
+let drag = null;          // { id, ox, oy, samples }
+let lastReset = null;
+const GAP = 8, EDGE = 6;
+
+const W = () => window.innerWidth, H = () => window.innerHeight;
+const screensPx = () => layout.screens.map((s) => ({ x: s.x * W(), y: s.y * H(), w: s.w * W(), h: s.h * H() }));
+const rectOf = (id, at = pos[id]) => ({ x: at.x, y: at.y, w: els[id].offsetWidth, h: els[id].offsetHeight });
+const onScreens = (px, py, scr) => scr.some((s) => px >= s.x - 0.5 && px <= s.x + s.w + 0.5 && py >= s.y - 0.5 && py <= s.y + s.h + 0.5);
+/** On the screens and at least EDGE from their outer edges. A seam where two screens meet isn't
+ *  an edge, so panels can cross it; with one screen given (a toss), its sides are all edges. */
+const inside = (px, py, scr) => [[0, 0], [-EDGE, 0], [EDGE, 0], [0, -EDGE], [0, EDGE]].every(([dx, dy]) => onScreens(px + dx, py + dy, scr));
+const overlap = (a, b) => a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP;
+
+/** Does a panel fit here: on the screens, and clear of the other panels? */
+function fits(id, r, scr = screensPx()) {
+  if (![[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]].every(([px, py]) => inside(px, py, scr))) return false;
+  return !Object.keys(els).some((o) => o !== id && pos[o] && overlap(r, rectOf(o)));
+}
+
+/** How far a panel sticks out of one screen (0: it's inside). */
+const outside = (r, s) => Math.max(0, s.x + EDGE - r.x) + Math.max(0, r.x + r.w - (s.x + s.w - EDGE))
+  + Math.max(0, s.y + EDGE - r.y) + Math.max(0, r.y + r.h - (s.y + s.h - EDGE));
+
+/** The screen a panel is mostly on. */
+function homeScreen(id) {
+  const r = rectOf(id);
+  let best = null, most = -1;
+  for (const s of screensPx()) {
+    const a = Math.max(0, Math.min(r.x + r.w, s.x + s.w) - Math.max(r.x, s.x)) * Math.max(0, Math.min(r.y + r.h, s.y + s.h) - Math.max(r.y, s.y));
+    if (a > most) { most = a; best = s; }
+  }
+  return best;
+}
+
+/**
+ * Move a panel along one axis, stopping where it would hit something. Returns true on a hit.
+ * Dragged, it can go anywhere on the screens; tossed (`home`), that screen's edges are walls,
+ * and a panel still straddling two screens may only move further onto its own.
+ */
+function moveAxis(id, axis, d, home) {
+  if (!d) return false;
+  const r = rectOf(id), scr = home ? [home] : screensPx();
+  let free = !fits(id, r, scr); // stuck somewhere it shouldn't be: let it move out
+  const n = Math.ceil(Math.abs(d) / 3), step = d / n;
+  for (let i = 0; i < n; i++) {
+    const next = { ...r, [axis]: r[axis] + step };
+    const blocked = free ? !!home && outside(next, home) > outside(r, home) + 1e-6 : !fits(id, next, scr);
+    if (blocked) { pos[id] = { x: r.x, y: r.y }; return true; }
+    r[axis] = next[axis];
+    if (free) free = !fits(id, r, scr);
+  }
+  pos[id] = { x: r.x, y: r.y };
+  return false;
+}
+
+function place(id) {
+  const p = pos[id];
+  els[id].style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+}
+
+/** The default spot: stacked down the right of the main screen, under the bar. */
+function defaultSpot(id, taken) {
+  const pr = layout.primary, w = els[id].offsetWidth;
+  const x = (pr.x + pr.w) * W() - 22 - w;
+  let y = pr.y * H() + 96;
+  for (const o of ORDER) {
+    if (o === id) break;
+    if (els[o] && taken.has(o)) y += els[o].offsetHeight + 12;
+  }
+  return { x, y };
+}
+
+function resetAll(animate) {
+  const taken = new Set();
+  for (const id of ORDER) {
+    if (!els[id]) continue;
+    pos[id] = defaultSpot(id, taken);
+    taken.add(id);
+    vel[id] = null;
+    if (animate) { els[id].classList.add('tween'); setTimeout(() => els[id] && els[id].classList.remove('tween'), 600); }
+    place(id);
+  }
+}
+
+function savePositions() {
+  const panels = {};
+  for (const id of Object.keys(els)) if (pos[id]) panels[id] = [pos[id].x / W(), pos[id].y / H()];
+  layout.panels = { ...layout.panels, ...panels };
+  send({ t: 'moved', panels: layout.panels });
+}
+
+let reportTimer = 0;
+function report() {
+  if (reportTimer) return;
+  reportTimer = requestAnimationFrame(() => {
+    reportTimer = 0;
+    const rects = Object.keys(els).filter((id) => pos[id]).map((id) => { const r = rectOf(id); return [r.x, r.y, r.w, r.h]; });
+    // Message cards take a click (to dismiss) too.
+    for (const m of document.querySelectorAll('.msg:not(.gone)')) { const b = m.getBoundingClientRect(); rects.push([b.left, b.top, b.width, b.height]); }
+    send({ t: 'rects', rects, dpr: window.devicePixelRatio || 1, dragging: !!drag });
+  });
+}
+
+/** A flash and a spark on the side that hit. */
+function impact(id, side, v) {
+  const el = els[id], speed = Math.abs(v);
+  if (!el || speed < 0.25) return;
+  const k = Math.min(1, speed / 2.5);
+  el.animate([{ filter: `brightness(${1.25 + k})` }, { filter: 'brightness(1)' }], { duration: 260 + 300 * k, easing: 'ease-out' });
+  const r = rectOf(id), s = document.createElement('div');
+  s.className = 'spark';
+  const len = 40 + 120 * k;
+  // The spark sits on the side it was moving towards.
+  if (side === 'x') Object.assign(s.style, { width: '3px', height: `${len}px`, left: `${v > 0 ? r.x + r.w - 1 : r.x - 2}px`, top: `${r.y + r.h / 2 - len / 2}px` });
+  else Object.assign(s.style, { height: '3px', width: `${len}px`, top: `${v > 0 ? r.y + r.h - 1 : r.y - 2}px`, left: `${r.x + r.w / 2 - len / 2}px` });
+  $('#fx').appendChild(s);
+  s.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: side === 'x' ? 'scaleY(1.8)' : 'scaleX(1.8)' }], { duration: 450, easing: 'ease-out' }).onfinish = () => s.remove();
+}
+
+let sliding = false;
+function slide() {
+  if (sliding) return;
+  sliding = true;
+  let last = performance.now();
+  const frame = (now) => {
+    const dt = Math.min(34, now - last); last = now;
+    let any = false;
+    for (const id of Object.keys(vel)) {
+      const v = vel[id];
+      if (!v || !els[id] || (drag && drag.id === id)) continue;
+      // A hit flips that axis, losing most of its speed; the other axis keeps going.
+      if (moveAxis(id, 'x', v.x * dt, v.home)) { impact(id, 'x', v.x); v.x = -v.x * 0.38; }
+      if (moveAxis(id, 'y', v.y * dt, v.home)) { impact(id, 'y', v.y); v.y = -v.y * 0.38; }
+      const decay = Math.pow(0.05, dt / 1000); // glide: loses 95% of its speed per second
+      v.x *= decay; v.y *= decay;
+      place(id);
+      if (Math.hypot(v.x, v.y) < 0.02) { vel[id] = null; savePositions(); } else any = true;
+    }
+    report();
+    if (any) requestAnimationFrame(frame); else sliding = false;
+  };
+  requestAnimationFrame(frame);
+}
+
+/**
+ * Held up sideways where screens of different heights meet (the step at the top or bottom of
+ * the seam)? Ride up or down the step, as little as needed, so the drag carries on across.
+ */
+function stepOver(id, tx) {
+  const r = rectOf(id), dx = tx - r.x;
+  if (Math.abs(dx) < 2) return;
+  const nudge = Math.sign(dx) * 3, scr = screensPx();
+  const onScreens = (q) => [[q.x, q.y], [q.x + q.w, q.y], [q.x, q.y + q.h], [q.x + q.w, q.y + q.h]].every(([px, py]) => inside(px, py, scr));
+  if (onScreens({ ...r, x: r.x + nudge })) return; // held up by another panel, not a step
+  for (let dy = 3; dy <= 260; dy += 3) {
+    for (const y of [r.y + dy, r.y - dy]) {
+      if (!fits(id, { ...r, y }) || !fits(id, { ...r, x: r.x + nudge, y })) continue;
+      if (moveAxis(id, 'y', y - r.y)) { pos[id] = { x: r.x, y: r.y }; continue; } // something in the way
+      moveAxis(id, 'x', tx - pos[id].x);
+      return;
+    }
+  }
+}
+
+function grab(id, e) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const el = els[id];
+  el.setPointerCapture(e.pointerId);
+  vel[id] = null;
+  drag = { id, ox: e.clientX - pos[id].x, oy: e.clientY - pos[id].y, samples: [{ t: performance.now(), x: e.clientX, y: e.clientY }],
+    start: { t: performance.now(), x: e.clientX, y: e.clientY }, onBody: !!(e.target.closest && e.target.closest('.body')) };
+  el.classList.add('lifted');
+  el.style.zIndex = String(10 + Object.keys(els).length);
+  report();
+}
+function dragMove(e) {
+  if (!drag) return;
+  const { id } = drag;
+  const tx = e.clientX - drag.ox, ty = e.clientY - drag.oy;
+  moveAxis(id, 'x', tx - pos[id].x);
+  moveAxis(id, 'y', ty - pos[id].y);
+  stepOver(id, tx);
+  place(id);
+  const now = performance.now();
+  drag.samples.push({ t: now, x: e.clientX, y: e.clientY });
+  while (drag.samples.length > 2 && now - drag.samples[0].t > 90) drag.samples.shift();
+  report();
+}
+function letGo(e) {
+  if (!drag) return;
+  const { id, samples, start, onBody } = drag;
+  drag = null;
+  els[id] && els[id].classList.remove('lifted');
+  const still = e && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5 && performance.now() - start.t < 600;
+  if (id === 'notepad' && onBody && still && !editing && e.type === 'pointerup') { startEdit(); report(); return; }
+  const a = samples[0], b = samples[samples.length - 1], dt = b.t - a.t;
+  if (dt > 0 && performance.now() - b.t < 60) {
+    const v = { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt };
+    const speed = Math.hypot(v.x, v.y);
+    if (speed > 0.25) {
+      const cap = Math.min(1, 6 / speed); // even a wild flick stays sane
+      // A toss stays on the screen it's thrown from (dragging can still carry it across).
+      vel[id] = { x: v.x * cap, y: v.y * cap, home: homeScreen(id) };
+      slide();
+      return;
+    }
+  }
+  savePositions();
+  report();
+}
+window.addEventListener('pointermove', dragMove);
+window.addEventListener('pointerup', letGo);
+window.addEventListener('pointercancel', letGo);
+
+// ============================================================ writing on the notepad
+let editing = false, noteText = '';
+
+function startEdit() {
+  const el = els.notepad;
+  if (!el) return;
+  editing = true;
+  el.classList.add('editing');
+  const body = el.querySelector('.body');
+  body.innerHTML = '<textarea class="note-edit" spellcheck="false" aria-label="Notepad"></textarea><div class="note-hint">Click away or press Esc when you\'re done</div>';
+  const ta = body.querySelector('textarea');
+  ta.value = noteText;
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(280, Math.max(90, ta.scrollHeight + 2)) + 'px'; };
+  fit();
+  ta.addEventListener('pointerdown', (ev) => ev.stopPropagation()); // select text, don't drag
+  ta.addEventListener('dblclick', (ev) => ev.stopPropagation());
+  ta.addEventListener('input', () => { fit(); el.querySelector('.n').textContent = `${ta.value.length} ch`; settle(); report(); });
+  ta.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' || (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey))) { ev.preventDefault(); finishEdit(); }
+  });
+  ta.addEventListener('blur', () => setTimeout(() => { if (editing && document.activeElement !== ta) finishEdit(); }, 0));
+  send({ t: 'edit', on: true });
+  window.hud.focusNote();
+  settle();
+}
+
+function finishEdit() {
+  if (!editing) return;
+  const el = els.notepad, ta = el && el.querySelector('textarea.note-edit');
+  editing = false;
+  send({ t: 'edit', on: false });
+  if (el) el.classList.remove('editing');
+  if (ta && ta.value !== noteText) {
+    noteText = ta.value;
+    send({ t: 'note', text: ta.value }); // the agent saves it and redraws everything
+  }
+  // Back to the formatted notes (or gone, if you emptied it), until the redraw arrives.
+  if (el && noteText.trim()) {
+    el.querySelector('.body').innerHTML = `<div class="note">${notepad(noteText)}</div>`;
+  } else if (el) {
+    el.remove(); delete els.notepad; delete vel.notepad; delete pos.notepad;
+  }
+  report();
+}
+
+/** Make, update and drop panels to match the state (Claude's panels, and agent cards). */
+function renderPanels(st, cards) {
+  noteText = st.notepad;
+  const content = st.visible ? panelContent(st) : {};
+  const icon = { todo: '○', doing: '◉', done: '✓', failed: '✕' };
+  for (const c of cards) {
+    const goals = c.goals || [], finished = goals.filter((g) => g.status === 'done').length;
+    const list = goals.length
+      ? '<ul class="plan goals">' + goals.map((g) => `<li class="${g.status}"><span class="i">${icon[g.status] || '○'}</span><span>${esc(g.text)}</span></li>`).join('') + '</ul>'
+      : '';
+    content['card-' + c.key] = [c.title.toUpperCase(), c.done ? 'DONE' : goals.length ? `${finished}/${goals.length}` : 'LIVE',
+      `<div class="cardline${c.done ? ' done' : ''}"><span class="orb"></span><span class="txt">${esc(c.text)}</span></div>${list}`, 'card'];
+  }
+  const cardIds = cards.map((c) => 'card-' + c.key);
+  ORDER = ['plan', 'notepad', 'board', ...cardIds, ...Object.keys(els).filter((id) => id.startsWith('card-') && !cardIds.includes(id))];
+  let added = false;
+  for (const id of ORDER) {
+    const c = content[id];
+    if (id === 'notepad' && editing) continue; // yours until you click away
+    if (!c && els[id]) { els[id].remove(); delete els[id]; delete vel[id]; delete pos[id]; continue; }
+    if (!c) continue;
+    if (!els[id]) {
+      const el = document.createElement('section');
+      el.className = 'panel born ' + id + (c[3] ? ' ' + c[3] : '');
+      el.innerHTML = '<div class="scan"></div><div class="head"><span class="t"></span><span class="grip">⠿⠿</span><span class="n"></span><span class="x" title="Clear">✕</span></div><div class="body"></div>';
+      // ✕ clears the panel (and so closes it); it isn't a drag.
+      const x = el.querySelector('.x');
+      x.addEventListener('pointerdown', (e) => e.stopPropagation());
+      x.addEventListener('click', (e) => { e.stopPropagation(); el.style.opacity = '0.3'; send({ t: 'clear', panel: id }); });
+      el.addEventListener('pointerdown', (e) => grab(id, e));
+      // Double-click any panel: put them all back in their stack.
+      el.addEventListener('dblclick', () => { if (editing) return; resetAll(true); layout.panels = {}; send({ t: 'moved', panels: {} }); report(); });
+      $('#panels').appendChild(el);
+      els[id] = el;
+      added = true;
+    }
+    const el = els[id];
+    el.querySelector('.t').textContent = c[0];
+    el.querySelector('.n').textContent = c[1];
+    el.querySelector('.body').innerHTML = c[2];
+  }
+  // New panels go where the user left them last time, else into the default stack.
+  if (added) {
+    const taken = new Set(Object.keys(pos).filter((id) => els[id]));
+    for (const id of ORDER) {
+      if (!els[id] || pos[id]) continue;
+      const saved = layout.panels[id];
+      pos[id] = saved ? { x: saved[0] * W(), y: saved[1] * H() } : defaultSpot(id, taken);
+      if (!fits(id, rectOf(id))) pos[id] = defaultSpot(id, taken);
+      taken.add(id);
+      place(id);
+    }
+  }
+  settle();
+  report();
+}
+
+/** A panel that grew into another nudges it down out of the way. */
+function settle() {
+  const ids = Object.keys(els).filter((id) => pos[id] && !vel[id] && !(drag && drag.id === id)).sort((a, b) => pos[a].y - pos[b].y);
+  for (const id of ids) {
+    for (const o of ids) {
+      if (o === id || pos[o].y < pos[id].y) continue;
+      let tries = 0;
+      while (overlap(rectOf(id), rectOf(o)) && tries++ < 300) pos[o] = { x: pos[o].x, y: pos[o].y + 4 };
+      place(o);
+    }
+  }
+}
+
+// ============================================================ frames, markers, pointer, feed
+function frames() {
+  const list = layout.frame === 'primary' ? [layout.primary] : layout.screens;
+  const key = JSON.stringify(list);
+  if (key === frameKey) return;
+  frameKey = key;
+  $('#frames').innerHTML = list.map((s) => `<div class="frame" style="left:${pct(s.x)};top:${pct(s.y)};width:${pct(s.w)};height:${pct(s.h)}">`
+    + '<div class="edge"></div><div class="sweep"></div><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div></div>').join('');
+}
+
+function marks(st, fades) {
+  const left = new Map(fades);
+  $('#marks').innerHTML = st.marks.map((m) => {
+    const c = COLORS[m.color] || COLORS.cyan, pop = shownMarks.has(m.id) ? '' : ' pop';
+    const t = left.get(m.id);
+    const fade = t !== undefined ? ` style="animation: fade-out 1s ease ${Math.max(0, t - 1).toFixed(2)}s forwards;` : ' style="';
+    const at = `left:${pct(m.x)};top:${pct(m.y)};color:${c};`;
+    const label = m.text ? `<div class="label">${esc(m.text)}</div>` : '';
+    switch (m.shape) {
+      case 'box': return `<div class="mark box${pop}"${fade}${at}width:${pct(m.w)};height:${pct(m.h)}">${label}</div>`;
+      case 'arrow': return `<div class="mark arrowmark${pop}"${fade}${at}"><svg class="arrow" viewBox="0 0 90 90"><path d="M84 84 L10 10 M10 34 L10 10 L34 10" stroke="${c}" stroke-width="4" fill="none" stroke-linecap="round" style="filter:drop-shadow(0 0 6px ${c})"/></svg>${label}</div>`;
+      case 'label': return `<div class="mark tag${pop}"${fade}${at}">${label}</div>`;
+      default: return `<div class="mark${pop}"${fade}${at}"><div class="ring"></div>${label}</div>`;
+    }
+  }).join('');
+  shownMarks = new Set(st.marks.map((m) => m.id));
+}
+
+function fx(html, ms) {
+  const el = document.createElement('div');
+  el.innerHTML = html;
+  const node = el.firstElementChild;
+  $('#fx').appendChild(node);
+  setTimeout(() => node.remove(), ms);
+}
+
+const TAGS = { typing: 'KEYS', pressing: 'KEYS', opening: 'OPEN', media: 'MEDIA', volume: 'MEDIA', running: 'RUN', setting: 'CLIP', ending: 'PROC',
+  saving: 'FILE', showing: 'MSG', starting: 'SVC', stopping: 'SVC', restarting: 'SVC' };
+function feed(text, tag) {
+  const item = document.createElement('div');
+  item.className = 'feed';
+  item.innerHTML = `<b>${tag || TAGS[text.split(' ')[0].toLowerCase()] || 'ACT'}</b>${esc(text)}`;
+  const box = $('#feed');
+  box.prepend(item);
+  while (box.children.length > 4) box.lastElementChild.remove();
+  setTimeout(() => { item.classList.add('old'); setTimeout(() => item.remove(), 800); }, 6500);
+}
+
+function pointer(e) {
+  const r = $('#reticle');
+  const from = lastPointer;
+  r.classList.add('on'); r.classList.remove('idle');
+  r.style.left = pct(e.x); r.style.top = pct(e.y);
+  const label = { move: '', click: 'CLICK', double_click: 'DOUBLE', right_click: 'RIGHT', middle_click: 'MIDDLE', drag: 'DRAG', scroll: 'SCROLL' }[e.action] || '';
+  r.querySelector('.tag b').textContent = label;
+  feed({ move: 'Moving the pointer', click: 'Click', double_click: 'Double-click', right_click: 'Right-click', middle_click: 'Middle-click', drag: 'Drag', scroll: 'Scroll' }[e.action] || 'Pointer', 'MOUSE');
+  const svg = $('#trails');
+  const line = (a, b, cls, ms) => {
+    const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    l.setAttribute('x1', a.x * 1000); l.setAttribute('y1', a.y * 1000); l.setAttribute('x2', b.x * 1000); l.setAttribute('y2', b.y * 1000);
+    l.setAttribute('class', cls); svg.appendChild(l); setTimeout(() => l.remove(), ms);
+  };
+  if (from && Math.hypot(from.x - e.x, from.y - e.y) > 0.002) line(from, e, 'trail', 1400);
+  const at = `left:${pct(e.x)};top:${pct(e.y)}`;
+  if (['click', 'double_click', 'right_click', 'middle_click'].includes(e.action)) {
+    setTimeout(() => fx(`<div class="ripple${e.action === 'right_click' ? ' right' : ''}" style="${at}"><i></i><i></i></div>`, 1100), 300);
+  }
+  let end = { x: e.x, y: e.y };
+  if (e.action === 'drag' && e.to) {
+    end = { x: e.to[0], y: e.to[1] };
+    setTimeout(() => { line(e, end, 'drag', 2300); r.style.left = pct(end.x); r.style.top = pct(end.y); }, 380);
+  }
+  if (e.action === 'scroll') {
+    // For scrolls, `to` only says which way: above the pointer = up.
+    const up = !!(e.to && e.to[1] < e.y);
+    for (let i = 0; i < 3; i++) setTimeout(() => fx(`<div class="chev" style="${at};--dy:${up ? '-140%' : '40%'}">${up ? '︿' : '﹀'}</div>`, 1000), 300 + i * 120);
+  }
+  lastPointer = end;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => r.classList.add('idle'), 5000);
+}
+
+const shownMsgs = new Map(); // id → element
+function messages(list) {
+  const box = $('#msgs');
+  const ids = new Set(list.map((m) => m.id));
+  for (const [id, el] of shownMsgs) {
+    if (!ids.has(id)) { shownMsgs.delete(id); el.classList.add('gone'); setTimeout(() => el.remove(), 400); }
+  }
+  for (const m of list) {
+    if (shownMsgs.has(m.id)) continue;
+    const el = document.createElement('div');
+    el.className = 'msg';
+    el.innerHTML = `<div class="k"><span>◢ INCOMING MESSAGE</span><i>FROM ${esc(m.from).toUpperCase()}</i></div>`
+      + (m.title ? `<h3>${esc(m.title)}</h3>` : '') + `<p>${esc(m.body)}</p><div class="hint">CLICK TO DISMISS</div><div class="bar"></div>`;
+    el.querySelector('.bar').style.animation = `drain ${Math.max(1, m.left).toFixed(1)}s linear forwards`;
+    el.addEventListener('click', () => { el.classList.add('gone'); send({ t: 'dismiss', id: m.id }); setTimeout(report, 400); });
+    box.appendChild(el);
+    shownMsgs.set(m.id, el);
+  }
+  report();
+}
+
+function tick() {
+  if (!started) return;
+  const s = Math.floor((Date.now() - started) / 1000);
+  const mm = String(Math.floor(s / 60)).padStart(2, '0'), ss = String(s % 60).padStart(2, '0');
+  $('#bar .clock').textContent = s >= 3600 ? `${Math.floor(s / 3600)}:${mm.slice(-2)}:${ss}` : `${mm}:${ss}`;
+}
+setInterval(tick, 1000);
+
+// Looping animations play for a while after each change, then rest (see #root.calm).
+const LIVELY_MS = 8000;
+let calmTimer = 0;
+function stir() {
+  $('#root').classList.remove('calm');
+  clearTimeout(calmTimer);
+  calmTimer = setTimeout(() => $('#root').classList.add('calm'), LIVELY_MS);
+}
+function rest() {
+  clearTimeout(calmTimer);
+  $('#root').classList.add('calm');
+}
+window.addEventListener('resize', () => { frameKey = ''; frames(); report(); });
+
+window.hud = {
+  update(p, lay) {
+    const st = p.state;
+    if (lay) {
+      layout = { ...layout, ...lay, primary: lay.primary || layout.primary, screens: (lay.screens && lay.screens.length) ? lay.screens : layout.screens };
+      const pr = $('#primary').style;
+      pr.left = pct(layout.primary.x); pr.top = pct(layout.primary.y); pr.width = pct(layout.primary.w); pr.height = pct(layout.primary.h);
+      frames();
+    }
+    const msgs = p.messages || [], cards = p.cards || [];
+    const pr2 = $('#msgs').style;
+    pr2.left = pct(layout.primary.x); pr2.top = pct(layout.primary.y); pr2.width = pct(layout.primary.w); pr2.height = pct(layout.primary.h);
+    if (!st.visible && !msgs.length && !cards.length) { this.hide(); return; }
+    $('#root').classList.add('on');
+    $('#root').classList.toggle('claude', !!st.working);
+    stir();
+    const idle = $('#idle').style;
+    idle.left = pct(layout.primary.x); idle.top = pct(layout.primary.y); idle.width = pct(layout.primary.w);
+    $('#idle').hidden = !st.visible;
+    messages(msgs);
+    if (st.working) {
+      if (!started) started = Date.now();
+      $('#bar .status').textContent = st.status || 'Working…';
+      $('#bar .by').textContent = st.by || 'Claude';
+    } else {
+      started = 0;
+    }
+    renderPanels(st, cards);
+    if (lastReset !== null && layout.reset !== lastReset) { resetAll(true); report(); }
+    lastReset = layout.reset;
+    marks(st, p.fades || []);
+    if (st.working && p.event && p.event.kind === 'pointer') pointer(p.event);
+    if (st.working && p.event && p.event.kind === 'activity') feed(p.event.text);
+    if (!st.working) { lastPointer = null; $('#reticle').classList.remove('on'); }
+  },
+  /** The window just took the keyboard: put the caret at the end of the notes. */
+  focusNote() {
+    const ta = editing && els.notepad && els.notepad.querySelector('textarea.note-edit');
+    if (!ta) return;
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  },
+  hide() {
+    if (editing) finishEdit();
+    $('#root').classList.remove('on');
+    rest();
+    started = 0; lastPointer = null; drag = null;
+    $('#reticle').classList.remove('on');
+  },
+};
+send({ t: 'ready' });
+</script>
+</body>
+</html>
