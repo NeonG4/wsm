@@ -143,6 +143,10 @@ paired. Delete the export folder afterwards: it holds the pairings.
 
 ## Develop
 
+Everything Claude is told (system prompts for the assistant, agents, alerts, Muse and the
+connectivity check) is in [`prompts/`](prompts/README.md), one Markdown file each. Debug builds
+pick up edits there without a rebuild.
+
 ```bash
 cargo build --workspace
 cargo test --workspace

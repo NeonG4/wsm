@@ -87,23 +87,19 @@ pub async fn prepare(hub: &Arc<Hub>, dir: &Path) -> Option<String> {
         let _ = hub.store.kv_set(EMAIL_KEY, email.trim());
         tracing::info!(email = email.trim(), "Muse's website commit email pinned");
     }
-    let mut note = format!(
-        "Your website: {DIR}/ is the repo behind it ({}). Whatever is in {DIR}/ goes live automatically after this \
-session if the session finishes; a session that's cut off publishes nothing until it finishes.",
-        pin.remote
-    );
+    let mut note = crate::prompts::MUSE_WEBSITE.fill(&[("dir", DIR), ("remote", &pin.remote)]);
     // Someone may have changed the site elsewhere: catch up (fast-forward only, never losing work).
     if git(&site, &["fetch", "-q", &pin.remote, &pin.branch]).await.is_ok()
         && let Err(e) = git(&site, &["merge", "--ff-only", "-q", "FETCH_HEAD"]).await
     {
         tracing::warn!("couldn't bring Muse's website up to date: {e}");
-        note.push_str(&format!(
-            " (The hub couldn't bring {DIR}/ up to date with the live repo: {}. Leave git alone; tell the user through the outbox if it matters.)",
-            crate::assistant::clip(&e, 160)
-        ));
+        let error = crate::assistant::clip(&e, 160);
+        note.push(' ');
+        note.push_str(&crate::prompts::MUSE_WEBSITE_BEHIND.fill(&[("dir", DIR), ("error", &error)]));
     }
     if let Some(why) = hub.store.kv_get(HELD_KEY).ok().flatten() {
-        note.push_str(&format!(" Last time the hub held your site update back: {why}. Fix that and it goes out after this session."));
+        note.push(' ');
+        note.push_str(&crate::prompts::MUSE_WEBSITE_HELD.fill(&[("why", &why)]));
     }
     Some(note)
 }

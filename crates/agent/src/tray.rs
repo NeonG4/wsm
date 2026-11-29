@@ -87,6 +87,10 @@ fn quit(state: &AgentState, items: Option<&Items>) {
 
 /// Muse for the tray window: only on the hub, with Claude set up.
 #[cfg(windows)]
+/// How many of Muse's messages its window lists.
+#[cfg(windows)]
+const MUSE_LETTERS: usize = 30;
+
 fn muse_view(state: &AgentState) -> Option<crate::flyout::MuseView> {
     let hub = state.hub.get()?.upgrade()?;
     let here = wsm_hub::muse_here(&hub);
@@ -327,6 +331,9 @@ where
     let mut flyout = crate::flyout::Flyout::default();
     #[cfg(windows)]
     let mut muse_box = crate::flyout::MuseBox::default();
+    // What the Muse window last showed of Muse's messages, so it only redraws on a change.
+    #[cfg(windows)]
+    let mut letters_shown: Vec<wsm_hub::MuseMessage> = Vec::new();
     #[cfg(windows)]
     let mut talk_box = crate::flyout::TalkBox::default();
     #[cfg(windows)]
@@ -401,6 +408,8 @@ where
                         muse_box.show(_target, &flyout, view, move |what| {
                             let _ = pick.send_event(UserEvent::MuseBox(what));
                         });
+                        letters_shown = wsm_hub::muse_letters(MUSE_LETTERS);
+                        muse_box.letters(&letters_shown);
                         poll_media(flyout_proxy.clone());
                     }
                     None => flyout.note("Muse runs on the hub, with Claude set up", true),
@@ -476,6 +485,13 @@ where
                 let view = muse_view(&state);
                 flyout.muse(view);
                 muse_box.muse(view);
+                if crate::flyout::muse_shown() {
+                    let letters = wsm_hub::muse_letters(MUSE_LETTERS);
+                    if letters != letters_shown {
+                        muse_box.letters(&letters);
+                        letters_shown = letters;
+                    }
+                }
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::FlyoutMedia(info)) => flyout.media(&info),

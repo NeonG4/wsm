@@ -82,7 +82,6 @@ pub fn folder() -> Option<PathBuf> {
 
 /// What the workshop starts with (path, contents). Folders come from the paths.
 const TEMPLATE: &[(&str, &str)] = &[
-    ("CLAUDE.md", include_str!("../muse/CLAUDE.md")),
     ("README.md", include_str!("../muse/README.md")),
     (
         "inbox/README.md",
@@ -116,9 +115,15 @@ check what tools this computer has, and pick a first thing to make.\n",
     ),
 ];
 
+/// Every file a new workshop starts with: CLAUDE.md (from prompts/), then `TEMPLATE`.
+fn template() -> Vec<(&'static str, String)> {
+    let claude = format!("{}\n", crate::prompts::MUSE_CLAUDE_MD.text());
+    std::iter::once(("CLAUDE.md", claude)).chain(TEMPLATE.iter().map(|(p, c)| (*p, c.to_string()))).collect()
+}
+
 /// Create the workshop, or fill in what's missing. Never overwrites a file.
 pub async fn scaffold(dir: &Path) -> Result<(), String> {
-    for (path, contents) in TEMPLATE {
+    for (path, contents) in template() {
         let file = dir.join(path);
         if file.exists() {
             continue;
@@ -190,15 +195,7 @@ fn args(cfg: &AssistantConfig, session: &str, resume: bool) -> Vec<String> {
         // Also `git -C <dir> …`, which would slip past those (the hub publishes the website).
         "Bash(git commit:*),Bash(git push:*),Bash(git reset:*),Bash(git rebase:*),Bash(git -C:*),Bash(git remote:*)".into(),
         "--append-system-prompt".into(),
-        "You are Muse, working alone in your workshop folder. Follow CLAUDE.md in this folder: it is your \
-constitution and the ritual for each session. Nobody can answer questions while you work.\n\
-The user may be watching a small card on their screen that shows your words and your to-do list, never \
-your commands. So: once you've chosen the session's focus, set your goals for the session with TodoWrite \
-(3 to 6 plain steps, the last one recording the session) and keep that list current as you go. And each \
-time you start a new stretch of work, first say in one or two plain sentences what you're doing and why.\n\
-To tell the user something now (a question for them, something finished worth a look), write a file in \
-outbox/ as CLAUDE.md describes: it reaches their phone within seconds. Replies come as mail in inbox/."
-            .into(),
+        crate::prompts::MUSE_SYSTEM.text(),
         if resume { "--resume" } else { "--session-id" }.into(),
         session.into(),
     ]);
@@ -438,38 +435,26 @@ enum Start {
 
 /// What a try is told first.
 fn opening(number: u64, attempt: u32, when: &str, place: &str, start: &Start, nudge: &str) -> String {
-    let mut p = match start {
-        Start::New { .. } => format!("Muse session #{number}. It's {when} on {place}.\n"),
-        _ => format!("Muse session #{number}, continued (try {attempt} of {MAX_ATTEMPTS}). It's {when} on {place}.\n"),
-    };
+    use crate::prompts::*;
+    let (number, attempt, max) = (number.to_string(), attempt.to_string(), MAX_ATTEMPTS.to_string());
+    let mut parts = vec![match start {
+        Start::New { .. } => MUSE_START_NEW.fill(&[("number", &number), ("when", when), ("place", place)]),
+        _ => MUSE_START_CONTINUED.fill(&[("number", &number), ("attempt", &attempt), ("max_attempts", &max), ("when", when), ("place", place)]),
+    }];
     match start {
-        Start::New { closed: Some(n) } => p.push_str(&format!(
-            "(Session #{n} was cut off {MAX_ATTEMPTS} times and has been closed; its records may be unfinished, so tidy them up first.)\n"
-        )),
+        Start::New { closed: Some(n) } => parts.push(MUSE_START_CLOSED.fill(&[("closed", &n.to_string()), ("max_attempts", &max)])),
         Start::New { closed: None } => {}
-        Start::Resume { why } => p.push_str(&format!(
-            "Your last try at this session was cut off ({why}). This conversation is where you left off, and everything \
-you wrote is still in the folder (the hub committed it). The clock starts again: about 40 minutes from now. Check \
-inbox/ for new mail, then carry on with what you were doing, and record the session (step 4) before anything long. \
-It's still session #{number}: update its journal entry and its row in memory/sessions.md rather than adding new ones.\n"
-        )),
-        Start::Lost { why } => p.push_str(&format!(
-            "The last try at this session was cut off ({why}), and its conversation couldn't be picked up, so you're \
-starting from the files: the journal entry, memory/state.md and the work folders show how far it got. Begin with the \
-ritual in CLAUDE.md, then finish what that try started. It's still session #{number}: update its journal entry and \
-its row in memory/sessions.md rather than adding new ones.\n"
-        )),
+        Start::Resume { why } => parts.push(MUSE_START_RESUME.fill(&[("why", why), ("number", &number)])),
+        Start::Lost { why } => parts.push(MUSE_START_LOST.fill(&[("why", why), ("number", &number)])),
     }
     let nudge = nudge.trim();
     match (nudge.is_empty(), start) {
-        (true, Start::New { .. }) => p.push_str("No nudge this time: the session is yours. Begin with the ritual in CLAUDE.md."),
+        (true, Start::New { .. }) => parts.push(MUSE_START_NO_NUDGE.text()),
         (true, _) => {}
-        (false, Start::New { .. }) => p.push_str(&format!(
-            "The user's nudge for this session (a direction, not a strict task):\n{nudge}\n\nBegin with the ritual in CLAUDE.md."
-        )),
-        (false, _) => p.push_str(&format!("The user added a nudge (a direction, not a strict task):\n{nudge}\n")),
+        (false, Start::New { .. }) => parts.push(MUSE_START_NUDGE.fill(&[("nudge", nudge)])),
+        (false, _) => parts.push(MUSE_START_NUDGE_ADDED.fill(&[("nudge", nudge)])),
     }
-    p.trim_end().to_string()
+    parts.join("\n").trim_end().to_string()
 }
 
 /// Why a try didn't finish, in a few words for the next one.
@@ -702,6 +687,42 @@ pub fn mail_muse(text: &str) -> Result<String, String> {
     Err("Muse's inbox has too much mail from this second".into())
 }
 
+/// What Muse has written to the user (its outbox's `sent/` folder), newest first: for the Muse
+/// window on this computer.
+pub fn letters(limit: usize) -> Vec<Message> {
+    folder().map(|f| letters_in(&f.join("outbox").join("sent"), limit)).unwrap_or_default()
+}
+
+fn letters_in(sent: &Path, limit: usize) -> Vec<Message> {
+    let Ok(entries) = std::fs::read_dir(sent) else { return Vec::new() };
+    let mut files: Vec<(u64, String, PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let lower = name.to_ascii_lowercase();
+            if !(lower.ends_with(".md") || lower.ends_with(".txt")) || !e.file_type().ok()?.is_file() {
+                return None;
+            }
+            // When Muse wrote it (moving it to sent/ keeps that time).
+            let at_ms = e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+            Some((at_ms, name, e.path()))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    files
+        .into_iter()
+        .take(limit)
+        .filter_map(|(at_ms, name, path)| {
+            let text = std::fs::read(&path).ok()?;
+            let text = String::from_utf8_lossy(&text[..text.len().min(64 * 1024)]);
+            // Sent files are named "<stamp>-<name>"; the title falls back to the original name.
+            let original = name.splitn(5, '-').nth(4).filter(|n| !n.is_empty()).unwrap_or(&name);
+            let (title, body) = parse_message(original, &text);
+            Some(Message { at_ms, title, body })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -728,6 +749,33 @@ I've read the inbox. **Now** I'm building a tide-clock in `sandbox/tides`, becau
         // An empty message doesn't wipe what it last said.
         card.settle();
         assert_eq!(card.text(), "Sketching the tide curve first.");
+    }
+
+    #[test]
+    fn the_window_lists_what_muse_sent_newest_first() {
+        let dir = std::env::temp_dir().join(format!("wsm-letters-{}", crate::store::Store::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(letters_in(&dir.join("missing"), 10).is_empty());
+        let write = |name: &str, text: &str, secs_ago: u64| {
+            let path = dir.join(name);
+            std::fs::write(&path, text).unwrap();
+            let when = std::time::SystemTime::now() - Duration::from_secs(secs_ago);
+            std::fs::File::options().write(true).open(&path).unwrap().set_modified(when).unwrap();
+        };
+        write("2026-11-20-101500-old.md", "# Older
+
+First.", 600);
+        write("2026-11-21-101500-can-you-make-one-dial.md", "Is one dial enough, or two?
+The second covers winter.", 60);
+        write(".gitkeep", "", 1);
+        write("notes.json", "{}", 1);
+        let got = letters_in(&dir, 10);
+        assert_eq!(got.iter().map(|m| m.title.as_str()).collect::<Vec<_>>(), ["can you make one dial", "Older"]);
+        assert_eq!(got[0].body, "Is one dial enough, or two?
+The second covers winter.");
+        assert!(got[0].at_ms > got[1].at_ms);
+        assert_eq!(letters_in(&dir, 1).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -895,7 +943,7 @@ I've read the inbox. **Now** I'm building a tide-clock in `sandbox/tides`, becau
     async fn scaffold_builds_the_workshop_and_never_overwrites() {
         let dir = std::env::temp_dir().join(format!("wsm-muse-{}", crate::store::Store::new_id()));
         scaffold(&dir).await.unwrap();
-        for (path, _) in TEMPLATE {
+        for (path, _) in template() {
             assert!(dir.join(path).exists(), "{path} missing");
         }
         assert!(dir.join(".git").exists());

@@ -31,7 +31,7 @@ use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 const WIDTH: f64 = 300.0;
 const HEIGHT: f64 = 404.0;
 /// Muse's window.
-const MUSE_SIZE: (f64, f64) = (300.0, 340.0);
+const MUSE_SIZE: (f64, f64) = (340.0, 580.0);
 /// The Talk window: a floating orb, with room for a caption and its controls under it.
 const TALK_SIZE: (f64, f64) = (320.0, 430.0);
 /// Between a window and the screen edge, or between the two windows (logical pixels).
@@ -249,7 +249,7 @@ impl Flyout {
     }
 }
 
-/// Muse's window: begin a session, or mail Muse a note.
+/// Muse's window: begin a session, read what Muse wrote to you, or mail Muse a note.
 #[derive(Default)]
 pub struct MuseBox {
     pane: Pane,
@@ -301,6 +301,13 @@ impl MuseBox {
     pub fn note(&self, text: &str, bad: bool) {
         if let Some(o) = &self.pane.open {
             o.note("museBox", text, bad);
+        }
+    }
+
+    /// What Muse has written to you, newest first.
+    pub fn letters(&self, letters: &[wsm_hub::MuseMessage]) {
+        if let Some(o) = &self.pane.open {
+            o.call("museBox", "letters", letters);
         }
     }
 

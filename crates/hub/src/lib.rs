@@ -14,6 +14,7 @@ mod history;
 mod input_ws;
 mod mcp;
 mod muse;
+pub mod prompts;
 pub mod mesh;
 mod phone_ws;
 mod push;
@@ -42,7 +43,7 @@ use serde::Serialize;
 use tower_http::cors::{Any, CorsLayer};
 use wsm_protocol::{DEFAULT_HUB_PORT, PROTOCOL_VERSION};
 
-pub use muse::{MAX_MAIL as MUSE_MAX_MAIL, MuseHere, mail_muse, muse_here, start_muse_here};
+pub use muse::{MAX_MAIL as MUSE_MAX_MAIL, Message as MuseMessage, MuseHere, letters as muse_letters, mail_muse, muse_here, start_muse_here};
 pub use assistant::{Answer, Progress};
 pub use state::{AgentAuth, Hub};
 pub use talk::{cancel_here, confirm_here, talk_available, talk_here};

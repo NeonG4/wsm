@@ -1,0 +1,1 @@
+- When you hand work on one of those computers to an agent, tell it in the task whether the user wants diagrams.

@@ -41,11 +41,29 @@ main { display: flex; flex-direction: column; gap: 8px; padding: 0 12px; flex: 1
 #start { justify-content: flex-start; }
 #start .k { width: 6px; height: 6px; border-radius: 1px; background: var(--accent-2); box-shadow: 0 0 6px var(--accent-2); flex-shrink: 0; }
 #start small { margin-left: auto; color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
-.mail { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; margin-top: 4px; padding: 10px; border: 1px solid var(--border);
+.box { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border);
   border-radius: 4px; background: rgba(10, 18, 34, .74); }
-.mail .top { display: flex; align-items: baseline; gap: 8px; }
-.mail .top .label:last-child { margin-left: auto; letter-spacing: .04em; }
-textarea { flex: 1; min-height: 0; resize: none; font: inherit; font-size: 13px; line-height: 1.4; color: var(--text); user-select: text;
+.box .top { display: flex; align-items: baseline; gap: 8px; }
+.box .top .label:last-child { margin-left: auto; letter-spacing: .04em; }
+.letters { flex: 1; min-height: 0; margin-top: 4px; }
+#letters { list-style: none; margin: 0 -4px; padding: 0 4px; overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+#letters[hidden] { display: none; }
+#letters::-webkit-scrollbar { width: 6px; }
+#letters::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+#letters li { border: 1px solid var(--border); border-radius: 3px; background: rgba(4, 6, 12, .6); padding: 7px 9px; cursor: pointer; }
+#letters li:hover { border-color: var(--line); }
+#letters .head { display: flex; align-items: baseline; gap: 8px; }
+#letters .head b { font-size: 13px; font-weight: 600; line-height: 1.3; }
+#letters .head .label { margin-left: auto; letter-spacing: .04em; text-transform: none; white-space: nowrap; }
+#letters .fresh .head b::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin: 0 6px 1px 0;
+  background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+#letters p { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#letters .open { cursor: text; }
+#letters .open p { display: block; color: var(--text); user-select: text; }
+.empty { margin: 4px 0; font-size: 12px; color: var(--muted); }
+.mail { flex-shrink: 0; }
+textarea { height: 64px; resize: none; font: inherit; font-size: 13px; line-height: 1.4; color: var(--text); user-select: text;
   background: rgba(4, 6, 12, .6); border: 1px solid var(--border); border-radius: 3px; padding: 7px 8px; outline: none; }
 textarea:focus { border-color: var(--line); box-shadow: 0 0 10px -4px var(--accent-2); }
 textarea::placeholder { color: #51647f; }
@@ -66,7 +84,12 @@ textarea::placeholder { color: #51647f; }
 </header>
 <main>
   <button id="start" data-send="start"><span class="k"></span>Begin musing<small>Think &amp; make</small></button>
-  <section class="mail">
+  <section class="box letters">
+    <div class="top"><span class="label">From Muse</span><span class="label" id="lcount"></span></div>
+    <ol id="letters"></ol>
+    <p class="empty" id="none">Nothing yet. When Muse writes to you, it shows up here.</p>
+  </section>
+  <section class="box mail">
     <div class="top"><span class="label">Mail Muse</span><span class="label" id="count"></span></div>
     <textarea id="text" maxlength="{{MAX_MAIL}}" placeholder="An idea, a question, something to make… Muse reads its mail first next session."></textarea>
     <div class="send"><span class="label">Ctrl+Enter sends</span><button id="send" disabled>Send</button></div>
@@ -101,6 +124,20 @@ text.addEventListener("input", refresh);
 text.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); mail(); } });
 $("send").addEventListener("click", mail);
 
+// When a letter was written, briefly: "14:30", "Yesterday 14:30", "Wed 14:30", "12 Nov".
+const when = (ms) => {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const days = Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 864e5);
+  if (days <= 0) return time;
+  if (days === 1) return "Yesterday " + time;
+  if (days < 7) return d.toLocaleDateString([], { weekday: "short" }) + " " + time;
+  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+};
+// Letters you've opened stay open across refreshes.
+const opened = new Set();
+const key = (m) => m.at_ms + ":" + m.title;
+
 let noteTimer = 0;
 window.museBox = {
   show(m) {
@@ -117,6 +154,41 @@ window.museBox = {
     const left = m && !running && m.unfinished;
     $("start").firstChild.nextSibling.textContent = left ? "Carry on musing" : "Begin musing";
     $("start").querySelector("small").textContent = running ? "On the HUD" : left ? `Picks up #${m.unfinished}` : "Think & make";
+  },
+  /** What Muse has written to you, newest first. */
+  letters(list) {
+    const ol = $("letters");
+    ol.replaceChildren();
+    for (const m of list) {
+      const li = document.createElement("li");
+      const head = document.createElement("div");
+      head.className = "head";
+      const b = document.createElement("b");
+      b.textContent = m.title;
+      const at = document.createElement("span");
+      at.className = "label";
+      at.textContent = when(m.at_ms);
+      at.title = new Date(m.at_ms).toLocaleString();
+      head.append(b, at);
+      li.append(head);
+      if (m.body) {
+        const p = document.createElement("p");
+        p.textContent = m.body;
+        li.append(p);
+      }
+      li.classList.toggle("fresh", Date.now() - m.at_ms < 864e5);
+      li.classList.toggle("open", opened.has(key(m)));
+      li.addEventListener("click", () => {
+        // Selecting text in an open letter shouldn't close it.
+        if (li.classList.contains("open") && String(getSelection())) return;
+        li.classList.toggle("open");
+        li.classList.contains("open") ? opened.add(key(m)) : opened.delete(key(m));
+      });
+      ol.append(li);
+    }
+    $("none").hidden = list.length > 0;
+    ol.hidden = list.length === 0;
+    $("lcount").textContent = list.length ? String(list.length) : "";
   },
   mailed() {
     text.value = "";
